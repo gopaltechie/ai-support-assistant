@@ -158,6 +158,14 @@ Built before heavy prompt iteration.
 | 7. Hardening | Guardrails, rate limits, tracing, red-team | 0 leaks in red-team run |
 | 8. Pilot | Shadow mode, small traffic share, feedback loop | Thresholds hold on real traffic |
 
+### Implementation status
+
+Phases 0 to 8 are implemented on `develop`. Where the delivered scope differs from the table above:
+
+- **Phase 5:** the "auth failure on an account-specific request" trigger is deliberately omitted (asking the customer to sign in is the right response). Handoffs live in their own table rather than `crm_tickets`; a real helpdesk sink is deferred with the real CRM.
+- **Phase 7:** tracing is per-request logs plus the agent step trace and Prometheus metrics; OpenTelemetry spans are not wired.
+- **Phase 8:** the pilot mechanics (staged rollout, shadow drafts, review sampling, feedback export, runbook) are built; the pilot itself, and the evaluation run against the live model, have not happened. See [pilot.md](pilot.md).
+
 ## 7. Proposed repo layout
 
 ```

@@ -254,7 +254,9 @@ class PgConversationRepository:
                 },
             )
 
-    def recent(self, conversation_id: UUID, limit: int) -> list[StoredMessage]:
+    def recent(
+        self, conversation_id: UUID, limit: int, *, include_shadow: bool = False
+    ) -> list[StoredMessage]:
         with self._engine.connect() as connection:
             rows = (
                 connection.execute(
@@ -262,11 +264,13 @@ class PgConversationRepository:
                         """
                         SELECT id, conversation_id, role, content, citations, meta, created_at
                         FROM (SELECT * FROM messages WHERE conversation_id = :cid
+                              AND (CAST(:shadow AS boolean)
+                                   OR NOT COALESCE(CAST(meta->>'shadow' AS boolean), false))
                               ORDER BY seq DESC LIMIT :limit) latest
                         ORDER BY seq
                         """
                     ),
-                    {"cid": conversation_id, "limit": limit},
+                    {"cid": conversation_id, "limit": limit, "shadow": include_shadow},
                 )
                 .mappings()
                 .all()
@@ -291,10 +295,33 @@ class PgConversationRepository:
     def count(self, conversation_id: UUID) -> int:
         with self._engine.connect() as connection:
             value = connection.execute(
-                text("SELECT count(*) FROM messages WHERE conversation_id = :cid"),
+                text(
+                    "SELECT count(*) FROM messages WHERE conversation_id = :cid "
+                    "AND NOT COALESCE(CAST(meta->>'shadow' AS boolean), false)"
+                ),
                 {"cid": conversation_id},
             ).scalar_one()
         return int(value)
+
+    def sample_answers(self, since: datetime, limit: int) -> list[StoredMessage]:
+        with self._engine.connect() as connection:
+            rows = (
+                connection.execute(
+                    text(
+                        """
+                        SELECT id, conversation_id, role, content, citations, meta, created_at
+                        FROM messages
+                        WHERE role = 'assistant' AND created_at >= :since
+                          AND NOT COALESCE(CAST(meta->>'shadow' AS boolean), false)
+                        ORDER BY random() LIMIT :limit
+                        """
+                    ),
+                    {"since": since, "limit": limit},
+                )
+                .mappings()
+                .all()
+            )
+        return [_message(r) for r in rows]
 
     def list_for_user(self, user_id: UUID, limit: int) -> list[Conversation]:
         with self._engine.connect() as connection:

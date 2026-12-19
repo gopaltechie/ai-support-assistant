@@ -560,3 +560,32 @@ def test_metrics_need_the_bearer_token_and_use_bounded_labels() -> None:
     assert 'route="/v1/conversations/{conversation_id}/messages"' in body
     assert "00000000-0000" not in body
     assert "llm_tokens_total" in body
+
+
+# ------------------------------------------------------------------------------- rollout
+def test_held_back_customers_never_see_the_draft_but_agents_do() -> None:
+    container = build_container(make_settings(rollout_percent=0))
+    hasher = fast_hasher()
+    provision_user(
+        container.users, hasher, username="agent", password=PASSWORD, role=Role.AGENT,
+        display_name="Agent",
+    )  # fmt: skip
+    ingest_directory(SAMPLE_DIR, container.ingest)
+    with (
+        TestClient(create_app(container), base_url=HTTPS) as customer,
+        TestClient(create_app(container), base_url=HTTPS) as agent,
+    ):
+        body = ask(customer, "How long do I have to return a Lumio Hub?").json()
+        assert (
+            "take it from here" in body["answer"]
+            and body["escalation"]["reason"] == "rollout_holdback"
+        )
+        cid = body["conversation_id"]
+        history = customer.get(f"/v1/conversations/{cid}/messages").json()
+        assert [m["role"] for m in history] == ["user", "assistant"]
+
+        login(agent, "agent")
+        queue = agent.get("/v1/agent/handoffs").json()
+        detail = agent.get(f"/v1/agent/handoffs/{queue[0]['id']}").json()
+        assert [m["shadow"] for m in detail["transcript"]] == [False, False, True]
+        assert "30" in detail["transcript"][2]["content"]  # the draft answered the real question

@@ -75,6 +75,8 @@ export interface TranscriptMessage {
   content: string
   citations: Citation[]
   created_at: string
+  /** An AI draft written for staff; the customer never saw it. */
+  shadow?: boolean
 }
 
 export interface HandoffDetail {

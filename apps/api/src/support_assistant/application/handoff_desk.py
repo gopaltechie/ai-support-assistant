@@ -23,6 +23,32 @@ class HandoffDetail:
     transcript: list[StoredMessage]
 
 
+def feedback_rows(
+    handoffs: HandoffRepository, conversations: ConversationRepository, limit: int
+) -> list[dict[str, str]]:
+    """Question, answer and verdict per rated answer, for review before any enters a dataset.
+
+    Rows can contain customer text: review and redact them before promoting a case.
+    """
+    rows: list[dict[str, str]] = []
+    for feedback in handoffs.list_feedback(limit):
+        answer = conversations.get_message(feedback.message_id)
+        if answer is None:
+            continue
+        history = conversations.recent(answer.conversation_id, 200, include_shadow=True)
+        before = [m for m in history if m.created_at <= answer.created_at and m.role == "user"]
+        rows.append(
+            {
+                "question": before[-1].content if before else "",
+                "answer": answer.content,
+                "kind": "draft" if answer.is_shadow else "answer",
+                "rating": feedback.rating,
+                "note": feedback.note,
+            }
+        )
+    return rows
+
+
 class HandoffDesk:
     def __init__(
         self,
@@ -47,7 +73,8 @@ class HandoffDesk:
         handoff = self._get(handoff_id)
         # Reading a customer's conversation is a data access like any other: it is audited.
         self._record(agent, handoff, "handoff.read")
-        return HandoffDetail(handoff, self._conversations.recent(handoff.conversation_id, 200))
+        transcript = self._conversations.recent(handoff.conversation_id, 200, include_shadow=True)
+        return HandoffDetail(handoff, transcript)
 
     def claim(self, agent: Principal, handoff_id: UUID) -> Handoff:
         self._require_staff(agent)
@@ -87,22 +114,7 @@ class HandoffDesk:
         """Question/answer/verdict rows to review and promote into the evaluation datasets."""
         if admin.role is not Role.ADMIN:
             raise PermissionDenied("Only administrators can export feedback.")
-        rows: list[dict[str, str]] = []
-        for feedback in self._handoffs.list_feedback(limit):
-            answer = self._conversations.get_message(feedback.message_id)
-            if answer is None:
-                continue
-            history = self._conversations.recent(answer.conversation_id, 200)
-            before = [m for m in history if m.created_at <= answer.created_at and m.role == "user"]
-            rows.append(
-                {
-                    "question": before[-1].content if before else "",
-                    "answer": answer.content,
-                    "rating": feedback.rating,
-                    "note": feedback.note,
-                }
-            )
-        return rows
+        return feedback_rows(self._handoffs, self._conversations, limit)
 
     # ------------------------------------------------------------------------- internals
     @staticmethod

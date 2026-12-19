@@ -237,8 +237,14 @@ function HandoffPanel({ id, onChanged }: { id: string; onChanged: () => void }) 
               className={cn(
                 'max-w-[85%] rounded-xl px-3 py-2 text-sm whitespace-pre-wrap',
                 m.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted',
+                m.shadow && 'border border-dashed border-primary/40 bg-primary/5',
               )}
             >
+              {m.shadow && (
+                <span className="mb-1 block text-xs font-medium text-primary">
+                  AI draft, not sent to the customer
+                </span>
+              )}
               {m.content}
             </div>
             {m.role === 'assistant' && (

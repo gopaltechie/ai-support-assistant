@@ -5,11 +5,13 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 from support_assistant.agent.orchestrator import FinalEvent, StatusEvent, TokenEvent
 from support_assistant.application.accounts import provision_user
 from support_assistant.application.context import RequestContext
+from support_assistant.application.handoff_desk import feedback_rows
 from support_assistant.application.ingest_directory import ingest_directory
 from support_assistant.container import Container, build_container
 from support_assistant.domain.accounts import Role
@@ -32,6 +34,14 @@ def _parser() -> argparse.ArgumentParser:
     crm = sub.add_parser("seed-crm", help="load the mock CRM dataset (replaces existing data)")
     crm.add_argument("--file", type=Path, default=Path("../../data/seed/crm.json"))
 
+    review = sub.add_parser("review-sample", help="print a random sample of answers for review")
+    review.add_argument("--days", type=int, default=7)
+    review.add_argument("--n", type=int, default=25)
+
+    export = sub.add_parser("export-feedback", help="write agent-rated answers as JSON lines")
+    export.add_argument("--out", type=Path, required=True)
+    export.add_argument("--limit", type=int, default=1000)
+
     seed = sub.add_parser("seed-users", help="create development accounts from a JSON file")
     seed.add_argument("--file", type=Path, default=Path("../../data/seed/users.json"))
     return parser
@@ -50,6 +60,33 @@ def _seed_crm(container: Container, path: Path) -> int:
         f"loaded {len(data.customers)} customers, {len(data.orders)} orders, "
         f"{len(data.subscriptions)} subscriptions, {len(data.tickets)} tickets"
     )
+    return 0
+
+
+def _review_sample(container: Container, days: int, count: int) -> int:
+    """Weekly quality review: a random sample of what customers were actually told."""
+    since = container.clock.now() - timedelta(days=days)
+    sample = container.conversations.sample_answers(since, count)
+    for index, answer in enumerate(sample, start=1):
+        history = container.conversations.recent(answer.conversation_id, 200)
+        asked = [m for m in history if m.role == "user" and m.created_at <= answer.created_at]
+        flags = [k for k in ("abstained", "failed") if answer.meta.get(k)]
+        print(f"--- {index}/{len(sample)}  conversation {answer.conversation_id}  {flags or ''}")
+        print(f"Q: {asked[-1].content if asked else '(unknown)'}")
+        print(f"A: {answer.content}")
+        for citation in answer.citations:
+            print(f"   [{citation.get('index')}] {citation.get('document_title')}")
+    print(f"\n{len(sample)} answers from the last {days} days", file=sys.stderr)
+    return 0
+
+
+def _export_feedback(container: Container, out: Path, limit: int) -> int:
+    rows = feedback_rows(container.handoffs, container.conversations, limit)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(
+        "".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8"
+    )
+    print(f"wrote {len(rows)} rated answers to {out} (contains customer text: review before use)")
     return 0
 
 
@@ -100,6 +137,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "seed-crm":
         return _seed_crm(container, args.file)
+
+    if args.command == "review-sample":
+        return _review_sample(container, args.days, args.n)
+
+    if args.command == "export-feedback":
+        return _export_feedback(container, args.out, args.limit)
 
     if args.command == "seed-users":
         return _seed_users(container, args.file)

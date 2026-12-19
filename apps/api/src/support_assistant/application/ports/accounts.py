@@ -76,11 +76,19 @@ class ConversationRepository(Protocol):
 
     def append(self, message: StoredMessage) -> None: ...
 
-    def recent(self, conversation_id: UUID, limit: int) -> list[StoredMessage]:
-        """The latest `limit` messages, oldest first."""
+    def recent(
+        self, conversation_id: UUID, limit: int, *, include_shadow: bool = False
+    ) -> list[StoredMessage]:
+        """The latest `limit` messages, oldest first. Shadow drafts are staff-only."""
         ...
 
-    def count(self, conversation_id: UUID) -> int: ...
+    def count(self, conversation_id: UUID) -> int:
+        """Messages the customer can see (shadow drafts excluded)."""
+        ...
+
+    def sample_answers(self, since: datetime, limit: int) -> list[StoredMessage]:
+        """A random sample of customer-visible assistant answers created since `since`."""
+        ...
 
     def get_message(self, message_id: UUID) -> StoredMessage | None: ...
 

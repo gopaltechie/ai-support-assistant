@@ -212,7 +212,11 @@ def build_container(settings: Settings | None = None) -> Container:
         orchestrator,
         escalation,
         clock,
-        ChatSettings(refund_threshold_cents=settings.large_refund_threshold_usd * 100),
+        ChatSettings(
+            refund_threshold_cents=settings.large_refund_threshold_usd * 100,
+            rollout_percent=settings.rollout_percent,
+            shadow_drafts=settings.shadow_drafts,
+        ),
         telemetry,
     )
     return Container(

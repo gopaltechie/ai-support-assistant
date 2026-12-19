@@ -18,6 +18,7 @@ class HandoffReason(StrEnum):
     LOW_CONFIDENCE = "low_confidence"
     SYSTEM_ERROR = "system_error"
     MODEL_REQUESTED = "model_requested"
+    ROLLOUT_HOLDBACK = "rollout_holdback"  # outside the assistant's current traffic share
 
 
 class Priority(StrEnum):
@@ -42,6 +43,7 @@ DEFAULT_PRIORITY: dict[HandoffReason, Priority] = {
     HandoffReason.LOW_CONFIDENCE: Priority.NORMAL,
     HandoffReason.SYSTEM_ERROR: Priority.NORMAL,
     HandoffReason.MODEL_REQUESTED: Priority.NORMAL,
+    HandoffReason.ROLLOUT_HOLDBACK: Priority.NORMAL,
 }
 
 

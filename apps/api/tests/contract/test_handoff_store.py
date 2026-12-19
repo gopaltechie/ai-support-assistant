@@ -186,3 +186,39 @@ def test_postgres_allows_only_one_active_handoff_per_conversation(stores: Stores
     first = handoff(stores)
     with pytest.raises(IntegrityError):
         handoff(stores, conversation=first.conversation_id)
+
+
+def test_shadow_drafts_are_hidden_unless_asked_for(stores: Stores) -> None:
+    conversation = stores.conversations.create(None, NOW)
+    visible = StoredMessage(uuid4(), conversation.id, "assistant", "live", NOW)
+    draft = StoredMessage(
+        uuid4(),
+        conversation.id,
+        "assistant",
+        "draft",
+        NOW + timedelta(seconds=1),
+        (),
+        {"shadow": True},
+    )
+    stores.conversations.append(visible)
+    stores.conversations.append(draft)
+    assert [m.content for m in stores.conversations.recent(conversation.id, 10)] == ["live"]
+    both = stores.conversations.recent(conversation.id, 10, include_shadow=True)
+    assert [m.content for m in both] == ["live", "draft"] and both[1].is_shadow
+    assert stores.conversations.count(conversation.id) == 1
+    # Still addressable by id, so staff can rate a draft.
+    assert stores.conversations.get_message(draft.id) is not None
+
+
+def test_review_sample_is_recent_live_answers_only(stores: Stores) -> None:
+    conversation = stores.conversations.create(None, NOW)
+    live = StoredMessage(uuid4(), conversation.id, "assistant", "live", NOW)
+    for message in (
+        live,
+        StoredMessage(uuid4(), conversation.id, "assistant", "draft", NOW, (), {"shadow": True}),
+        StoredMessage(uuid4(), conversation.id, "assistant", "old", NOW - timedelta(days=30)),
+        StoredMessage(uuid4(), conversation.id, "user", "question", NOW),
+    ):
+        stores.conversations.append(message)
+    sample = stores.conversations.sample_answers(NOW - timedelta(days=7), 10)
+    assert [m.id for m in sample] == [live.id]

@@ -371,6 +371,7 @@ def test_feedback_is_stored_per_agent_and_exported_for_admins(sample_store) -> N
         {
             "question": "How long do I have to return a Lumio Hub?",
             "answer": "Returns take 30 days.",
+            "kind": "answer",
             "rating": "down",
             "note": "missed the restocking fee",
         }

@@ -59,6 +59,7 @@ class TranscriptMessage(BaseModel):
     content: str
     citations: list[dict[str, Any]]
     created_at: str
+    shadow: bool = False  # an AI draft that was never shown to the customer
 
 
 class HandoffDetailOut(BaseModel):
@@ -99,6 +100,7 @@ def detail(
                 content=m.content,
                 citations=list(m.citations),
                 created_at=m.created_at.isoformat(),
+                shadow=m.is_shadow,
             )
             for m in result.transcript
         ],

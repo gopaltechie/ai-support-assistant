@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import random
 import threading
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -108,11 +109,25 @@ class InMemoryConversationRepository:
         with self._lock:
             self._messages[message.conversation_id].append(message)
 
-    def recent(self, conversation_id: UUID, limit: int) -> list[StoredMessage]:
-        return list(self._messages.get(conversation_id, [])[-limit:])
+    def recent(
+        self, conversation_id: UUID, limit: int, *, include_shadow: bool = False
+    ) -> list[StoredMessage]:
+        messages = self._messages.get(conversation_id, [])
+        if not include_shadow:
+            messages = [m for m in messages if not m.is_shadow]
+        return list(messages[-limit:])
 
     def count(self, conversation_id: UUID) -> int:
-        return len(self._messages.get(conversation_id, []))
+        return sum(1 for m in self._messages.get(conversation_id, []) if not m.is_shadow)
+
+    def sample_answers(self, since: datetime, limit: int) -> list[StoredMessage]:
+        pool = [
+            m
+            for messages in self._messages.values()
+            for m in messages
+            if m.role == "assistant" and not m.is_shadow and m.created_at >= since
+        ]
+        return random.sample(pool, min(limit, len(pool)))
 
     def get_message(self, message_id: UUID) -> StoredMessage | None:
         for messages in self._messages.values():

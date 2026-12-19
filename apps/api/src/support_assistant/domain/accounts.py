@@ -70,3 +70,8 @@ class StoredMessage:
     citations: tuple[dict[str, Any], ...] = field(default=())
     # Outcome flags for assistant messages: tools used, abstained, failed, handoff_id.
     meta: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def is_shadow(self) -> bool:
+        """An AI draft written for staff only. Never shown to, or counted for, the customer."""
+        return self.meta.get("shadow") is True

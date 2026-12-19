@@ -28,9 +28,10 @@ from support_assistant.application.ports.accounts import ConversationRepository
 from support_assistant.application.ports.clock import Clock
 from support_assistant.application.ports.llm import ChatMessage, Usage
 from support_assistant.application.ports.telemetry import NullTelemetry, Telemetry
+from support_assistant.application.rollout import in_rollout
 from support_assistant.domain.accounts import Conversation, Principal, StoredMessage
 from support_assistant.domain.errors import NotFound, ValidationFailed
-from support_assistant.domain.escalation import Handoff, HandoffReason
+from support_assistant.domain.escalation import DEFAULT_PRIORITY, Handoff, HandoffReason
 from support_assistant.observability.logging import get_logger
 
 _log = get_logger(__name__)
@@ -42,6 +43,8 @@ class ChatSettings:
     history_messages: int = 12
     max_messages_per_conversation: int = 200
     refund_threshold_cents: int = 20_000
+    rollout_percent: int = 100  # share of new conversations the assistant answers
+    shadow_drafts: bool = True  # held-back conversations still get a private AI draft for staff
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +86,9 @@ _LEAD_INS: dict[HandoffReason, str] = {
         "can look into it properly."
     ),
     HandoffReason.USER_REQUESTED: "Of course. I've asked a human agent to take over.",
+    HandoffReason.ROLLOUT_HOLDBACK: (
+        "Thanks for getting in touch. A member of our team will take it from here."
+    ),
 }
 _NOTICES: dict[HandoffReason, str] = {
     HandoffReason.LOW_CONFIDENCE: (
@@ -144,6 +150,11 @@ class ChatService:
             offered_human=offered_human,
             refund_threshold_cents=cfg.refund_threshold_cents,
         )
+        held_back = decision is None and not in_rollout(conversation.id, cfg.rollout_percent)
+        if held_back:
+            decision = PolicyDecision(
+                HandoffReason.ROLLOUT_HOLDBACK, DEFAULT_PRIORITY[HandoffReason.ROLLOUT_HOLDBACK]
+            )
         for signal in injection_signals(message):
             # Observed, never blocked: heuristics misfire, and the real defences are structural.
             self._telemetry.guardrail(f"injection_{signal}")
@@ -151,7 +162,14 @@ class ChatService:
         self._append(conversation.id, "user", message)
         previous_abstained = bool(last_assistant and last_assistant.meta.get("abstained"))
         return self._run(
-            principal, conversation, history, message, request_id, decision, previous_abstained
+            principal,
+            conversation,
+            history,
+            message,
+            request_id,
+            decision,
+            previous_abstained,
+            held_back,
         )
 
     def history(self, principal: Principal | None, conversation_id: UUID) -> list[StoredMessage]:
@@ -245,6 +263,7 @@ class ChatService:
         request_id: str,
         decision: PolicyDecision | None,
         previous_abstained: bool,
+        held_back: bool = False,
     ) -> Iterator[ChatEvent]:
         ctx = RequestContext(
             request_id=request_id,
@@ -270,8 +289,12 @@ class ChatService:
                 abstained=False,
             )
             self._append(conversation.id, "assistant", reply, (), self._meta(result, handoff))
-            self._telemetry.turn("escalated_policy", time.perf_counter() - started, 0, 0)
+            label = "held_back" if held_back else "escalated_policy"
+            self._telemetry.turn(label, time.perf_counter() - started, 0, 0)
             yield FinalEvent(result)
+            if held_back and self._settings.shadow_drafts:
+                # After the customer has their reply: a private draft for the agent who picks it up.
+                self._write_draft(ctx, conversation, history, message)
             return
 
         for event in self._orchestrator.run(ctx, history, message):
@@ -324,6 +347,37 @@ class ChatService:
                 telemetry.tool(step.name, step.ok)
         for kind in result.redactions:
             telemetry.guardrail(f"redacted_{kind}")
+
+    def _write_draft(
+        self,
+        ctx: RequestContext,
+        conversation: Conversation,
+        history: list[ChatMessage],
+        message: str,
+    ) -> None:
+        """Run the assistant on a conversation it is not serving and keep the result for staff.
+
+        The customer never sees it and it never feeds back into the conversation's history. Any
+        failure is swallowed: a draft is a convenience, not part of the customer's request.
+        """
+        customer_turns = [m for m in history if m.role == "user"]  # not our own hand-off notices
+        result: AgentResult | None = None
+        try:
+            for event in self._orchestrator.run(ctx, customer_turns, message):
+                if isinstance(event, FinalEvent):
+                    result = event.result
+        except Exception as error:
+            _log.warning("shadow_draft_failed", error=type(error).__name__)
+            return
+        if result is None or result.failed:
+            return
+        meta = self._meta(result, None)
+        meta["shadow"] = True
+        citations = tuple(dataclasses.asdict(c) for c in result.citations)
+        self._append(conversation.id, "assistant", result.text, citations, meta)
+        self._telemetry.guardrail("shadow_draft")
+        for kind in result.redactions:
+            self._telemetry.guardrail(f"redacted_{kind}")
 
     def _notice(self, decision: PolicyDecision, handoff: Handoff) -> str:
         lead = _NOTICES.get(decision.reason, "I've passed this to a human agent.")

@@ -72,6 +72,14 @@ Customers use `POST /v1/conversations/{id}/escalate`, `GET .../handoff` and
 `POST .../handoff/contact`. Chat responses and the SSE stream include an `escalation` object or
 event so the interface can show a banner and, when needed, a contact form.
 
+## Rollout hold-back
+
+During a staged rollout, conversations outside `ROLLOUT_PERCENT` are handed straight to a person
+(`rollout_holdback`, normal priority) and, when `SHADOW_DRAFTS` is on, the assistant writes a private
+draft after the customer has their reply. Drafts are stored as assistant messages flagged
+`shadow`; they are excluded from the customer's history, from the model's context and from the
+message cap, and appear in the agent desk marked as not sent. See [pilot.md](pilot.md).
+
 ## Known limits
 
 - The handoffs table is the system of record. Pushing tickets to a real helpdesk is deferred with

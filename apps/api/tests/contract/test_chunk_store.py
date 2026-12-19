@@ -170,7 +170,7 @@ def test_record_failure_never_overwrites_a_good_document(store: ChunkStore) -> N
             chunk_count=0,
             ingested_at=datetime.now(UTC),
             error="boom",
-        )  # fmt: skip
+        )
     )
     kept = store.get_document_by_source("a.md")
     assert kept is not None and kept.status is DocumentStatus.ACTIVE

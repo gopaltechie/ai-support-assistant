@@ -94,7 +94,7 @@ def test_function_call_is_returned_with_payload_preserving_signatures() -> None:
         thought_signature=b"sig",
     )
     models = FakeModels([chunk(call_part)])
-    done = [e for e in llm_with(models).stream(REQUEST) if isinstance(e, LLMDone)][0]
+    done = next(e for e in llm_with(models).stream(REQUEST) if isinstance(e, LLMDone))
     assert done.tool_calls[0].name == "search_docs"
     assert done.tool_calls[0].arguments == {"query": "returns"}
     assert done.provider_payload.parts[0].thought_signature == b"sig"

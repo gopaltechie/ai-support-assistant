@@ -122,10 +122,13 @@ class PgVectorChunkStore:
                 connection.execute(
                     text(
                         """
-                        INSERT INTO chunks
-                            (document_id, ordinal, text, heading_path, heading_text, locator, embedding)
-                        VALUES (:document_id, :ordinal, :text, :heading_path, :heading_text, :locator,
-                                CAST(:embedding AS vector))
+                        INSERT INTO chunks (
+                            document_id, ordinal, text, heading_path, heading_text,
+                            locator, embedding
+                        ) VALUES (
+                            :document_id, :ordinal, :text, :heading_path, :heading_text,
+                            :locator, CAST(:embedding AS vector)
+                        )
                         """
                     ),
                     [

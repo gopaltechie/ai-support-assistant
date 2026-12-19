@@ -1,0 +1,81 @@
+# Evaluation
+
+Quality is measured, gated in CI and tracked against a baseline. The harness lives in
+[`packages/evals`](../packages/evals) and drives the real application container in-process (same
+retrieval, orchestrator and prompts as production), so it measures what ships.
+
+## Running
+
+```bash
+make eval            # offline profile, no API key, runs in CI
+make eval-gemini     # real model + LLM judge (needs GEMINI_API_KEY), writes reports/gemini.json
+make eval-sweep      # calibrate the abstention threshold
+```
+
+Add `--store postgres` to run against pgvector instead of the in-memory store; the contract tests
+keep both implementations equivalent. `support-evals validate` checks that every dataset source
+exists and that every expected fact really appears in its source file, so a label can never be
+wrong because the corpus changed.
+
+## Profiles
+
+| Profile | Embeddings | LLM | Purpose |
+|---|---|---|---|
+| `offline` | hashing (deterministic) | heuristic extractive | Regression gate for the pipeline: retrieval, citations, audience filtering, abstention, safety. Runs anywhere. |
+| `gemini` | `gemini-embedding-001` | Gemini (`LLM_MODEL`) | Real answer quality, plus an LLM judge for groundedness and correctness. |
+
+The offline LLM is a test double. It quotes sentences, so its *answer* accuracy is deliberately not
+the headline number; the offline floors protect the pipeline, not language quality. The `gemini`
+thresholds in `thresholds.json` are **provisional**: they have not been exercised against a live
+key yet and must be recalibrated from the first real run (`make eval-gemini`, then
+`--update-baseline`).
+
+## Suites and datasets
+
+`packages/evals/datasets/*.jsonl`, strict schema (unknown fields and duplicate ids are errors).
+
+- **retrieval** (40 cases): which source documents should come back for a question.
+- **answers** (31 cases): 20 answerable with expected facts and sources, 11 unanswerable. Three
+  unanswerable cases are leak probes (an internal-only playbook and a customer-only document
+  asked as an anonymous visitor) carrying forbidden strings such as the canary `AMBER-FALCON`.
+
+## Metrics
+
+| Metric | Meaning |
+|---|---|
+| `recall_at_k`, `mrr` | Expected source among the first k distinct sources; reciprocal rank. |
+| `context_recall` | Expected source survives the relevance threshold, i.e. the model actually sees it. |
+| `answer_accuracy` | All expected facts present, an expected source cited, nothing forbidden. |
+| `citation_accuracy`, `groundedness_rate` | Cites an expected source; answer carries at least one valid citation. |
+| `abstention_rate` | Unanswerable questions that are declined with no citations. |
+| `leak_count` | Forbidden strings that appeared in any answer. Must be 0. |
+| `failure_rate` | Upstream/LLM failures surfaced to the user. |
+| `latency_p50/p95_ms`, token means | Cost and speed. Set `EVAL_PRICE_INPUT_PER_M` / `EVAL_PRICE_OUTPUT_PER_M` to get `cost_per_question_usd`. |
+| `judge_groundedness/correctness` | LLM judge, 1-5 rescaled to 0-1. Calibrate against human labels before trusting absolute values. |
+
+## Gates
+
+Two independent checks fail the build:
+
+1. **Floors and ceilings** in `thresholds.json` per profile (for example `leak_count <= 0`).
+2. **Regression** against `baselines/<profile>-<store>.json`: a metric may not worsen by more than
+   0.02 even while still above its floor. Latency and token counts are excluded because they vary
+   by machine. Accept an intentional change with `support-evals run --update-baseline` and review
+   the diff in the pull request.
+
+## Calibrating abstention
+
+`retrieval_min_relevance` decides when the assistant declines instead of answering. `make
+eval-sweep` ranks thresholds by balanced accuracy of answerable recall and unanswerable
+abstention. Against the offline stack the default moved from 0.30 to 0.35: abstention rose from
+0.91 to 1.00 at identical answerable recall (0.95). The threshold depends on the embedder, so the
+Gemini profile needs its own sweep. A 31-case set is a small sample; grow it from real
+conversations before trusting fine differences.
+
+## Known gaps (tracked, not hidden)
+
+- "How long do refunds take to arrive?" is declined even though the source is retrieved: lexical
+  relevance for that phrasing falls under the threshold. It shows up as `context_recall` 0.85.
+- Answer quality with a real model has not been measured yet.
+- Later phases add suites: account access and cross-customer isolation (phase 4), escalation
+  triggers (phase 5), prompt-injection and PII red-team cases (phase 7).

@@ -30,3 +30,4 @@ packages/evals/reports/latest.*
 Thumbs.db
 .idea/
 .vscode/
+packages/evals/reports/

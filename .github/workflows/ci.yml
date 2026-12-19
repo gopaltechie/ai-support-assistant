@@ -30,7 +30,13 @@ jobs:
       - run: uv sync --all-packages --all-groups --frozen
       - run: uv run --directory apps/api ruff check .
       - run: uv run --directory apps/api ruff format --check .
+      - run: uv run --directory packages/evals ruff check .
+      - run: uv run --directory packages/evals ruff format --check .
       - run: uv run --directory apps/api mypy
+      - run: uv run --directory packages/evals mypy
       - run: uv run --directory apps/api lint-imports
       - run: uv run --directory apps/api alembic upgrade head
       - run: uv run --directory apps/api pytest
+      - run: uv run --directory packages/evals pytest
+      - name: Evaluation gates (offline profile)
+        run: uv run --directory packages/evals support-evals run

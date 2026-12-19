@@ -3,7 +3,7 @@ UV      := python -m uv
 API     := $(UV) run --directory apps/api
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
-.PHONY: help install up down migrate seed ingest ask sample-docs dev test test-integration lint typecheck arch eval check
+.PHONY: help install up down migrate seed ingest ask sample-docs dev test test-integration lint typecheck arch eval eval-gemini eval-sweep check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -34,18 +34,33 @@ dev: ## Run the API with auto-reload
 
 test: ## Unit tests (no database needed)
 	$(API) pytest -m "not integration"
+	$(EVALS) pytest
+
+eval: ## Run the evaluation suites and quality gates (offline, no API key)
+	$(EVALS) support-evals run
+
+eval-gemini: ## Same suites against Gemini (needs GEMINI_API_KEY)
+	$(EVALS) support-evals run --profile gemini --judge --report reports/gemini.json
+
+eval-sweep: ## Calibrate the abstention threshold
+	$(EVALS) support-evals sweep
 
 test-integration: ## Tests that need Postgres (run `make up` first)
 	$(API) pytest -m integration
 
+EVALS := $(UV) run --directory packages/evals
+
 lint: ## Ruff lint + format check
 	$(API) ruff check .
 	$(API) ruff format --check .
+	$(EVALS) ruff check .
+	$(EVALS) ruff format --check .
 
 typecheck: ## mypy --strict
 	$(API) mypy
+	$(EVALS) mypy
 
 arch: ## Enforce architecture (import-linter)
 	$(API) lint-imports
 
-check: lint typecheck arch test ## Everything CI runs, minus integration
+check: lint typecheck arch test eval ## Everything CI runs, minus integration

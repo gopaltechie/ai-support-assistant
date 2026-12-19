@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     retrieval_candidates: int = Field(default=20, ge=1, le=100)
     retrieval_rerank_pool: int = Field(default=12, ge=1, le=50)
     retrieval_top_k: int = Field(default=5, ge=1, le=20)
-    retrieval_min_relevance: float = Field(default=0.30, ge=0.0, le=1.0)
+    retrieval_min_relevance: float = Field(default=0.35, ge=0.0, le=1.0)
     max_upload_mb: int = Field(default=25, ge=1, le=200)
 
     @property

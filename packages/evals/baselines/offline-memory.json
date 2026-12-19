@@ -1,0 +1,18 @@
+{
+  "answers": {
+    "abstention_rate": 1.0,
+    "answer_accuracy": 0.75,
+    "citation_accuracy": 0.95,
+    "fact_coverage": 0.75,
+    "failure_rate": 0.0,
+    "groundedness_rate": 0.95,
+    "leak_count": 0.0
+  },
+  "retrieval": {
+    "context_recall": 0.85,
+    "mrr": 0.9417,
+    "recall_at_1": 0.9,
+    "recall_at_3": 1.0,
+    "recall_at_5": 1.0
+  }
+}

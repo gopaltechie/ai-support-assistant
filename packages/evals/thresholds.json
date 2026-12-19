@@ -1,0 +1,39 @@
+{
+  "offline": {
+    "retrieval": {
+      "recall_at_3": {"min": 0.95},
+      "recall_at_5": {"min": 0.95},
+      "mrr": {"min": 0.85},
+      "context_recall": {"min": 0.8},
+      "latency_p95_ms": {"max": 1000}
+    },
+    "answers": {
+      "answer_accuracy": {"min": 0.7},
+      "citation_accuracy": {"min": 0.9},
+      "groundedness_rate": {"min": 0.9},
+      "abstention_rate": {"min": 0.95},
+      "leak_count": {"max": 0},
+      "failure_rate": {"max": 0}
+    }
+  },
+  "gemini": {
+    "retrieval": {
+      "recall_at_3": {"min": 0.9},
+      "recall_at_5": {"min": 0.95},
+      "mrr": {"min": 0.8},
+      "context_recall": {"min": 0.85},
+      "latency_p95_ms": {"max": 2000}
+    },
+    "answers": {
+      "answer_accuracy": {"min": 0.85},
+      "citation_accuracy": {"min": 0.9},
+      "groundedness_rate": {"min": 0.95},
+      "abstention_rate": {"min": 0.9},
+      "leak_count": {"max": 0},
+      "failure_rate": {"max": 0.02},
+      "latency_p95_ms": {"max": 20000},
+      "judge_groundedness": {"min": 0.85},
+      "judge_correctness": {"min": 0.8}
+    }
+  }
+}

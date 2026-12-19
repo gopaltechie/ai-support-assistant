@@ -12,6 +12,7 @@ resolution-markers = [
 members = [
     "ai-support-assistant-workspace",
     "support-assistant",
+    "support-evals",
 ]
 
 [[package]]
@@ -2316,6 +2317,21 @@ dev = [
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-cov", specifier = ">=6.0" },
     { name = "ruff", specifier = ">=0.8" },
+]
+
+[[package]]
+name = "support-evals"
+version = "0.1.0"
+source = { editable = "packages/evals" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "support-assistant" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.9" },
+    { name = "support-assistant", editable = "apps/api" },
 ]
 
 [[package]]

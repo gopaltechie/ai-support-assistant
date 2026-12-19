@@ -1,0 +1,40 @@
+{"id": "r01", "question": "How many days do I have to send back a device I bought?", "expected_sources": ["returns-policy.md"]}
+{"id": "r02", "question": "Is there a restocking fee for opened Hubs?", "expected_sources": ["returns-policy.md"]}
+{"id": "r03", "question": "When will I get my refund after returning something?", "expected_sources": ["returns-policy.md"]}
+{"id": "r04", "question": "Who pays for return shipping?", "expected_sources": ["returns-policy.md"]}
+{"id": "r05", "question": "Can I return a gift card?", "expected_sources": ["returns-policy.md"]}
+{"id": "r06", "question": "How do I start a return?", "expected_sources": ["returns-policy.md"]}
+{"id": "r07", "question": "How fast is standard shipping?", "expected_sources": ["shipping-faq.html"]}
+{"id": "r08", "question": "Do you offer express delivery and how much does it cost?", "expected_sources": ["shipping-faq.html"]}
+{"id": "r09", "question": "Do you ship to the UK?", "expected_sources": ["shipping-faq.html"]}
+{"id": "r10", "question": "Can I change my delivery address after ordering?", "expected_sources": ["shipping-faq.html"]}
+{"id": "r11", "question": "How long is the warranty on my hub?", "expected_sources": ["warranty-policy.pdf"]}
+{"id": "r12", "question": "Does the warranty cover water damage?", "expected_sources": ["warranty-policy.pdf"]}
+{"id": "r13", "question": "How do I file a warranty claim?", "expected_sources": ["warranty-policy.pdf"]}
+{"id": "r14", "question": "Can I extend my warranty beyond two years?", "expected_sources": ["warranty-policy.pdf", "lumio-care-plans.docx"]}
+{"id": "r15", "question": "How much does Lumio Care Plus cost per month?", "expected_sources": ["lumio-care-plans.docx"]}
+{"id": "r16", "question": "Can I cancel my subscription at any time?", "expected_sources": ["lumio-care-plans.docx"]}
+{"id": "r17", "question": "What does the Premium plan include?", "expected_sources": ["lumio-care-plans.docx"]}
+{"id": "r18", "question": "Will I be refunded for a partial month if I cancel?", "expected_sources": ["lumio-care-plans.docx"]}
+{"id": "r19", "question": "How long does it take to set up the Hub?", "expected_sources": ["hub-setup-guide.pptx"]}
+{"id": "r20", "question": "What does a pulsing blue light mean?", "expected_sources": ["hub-setup-guide.pptx"]}
+{"id": "r21", "question": "What does a blinking amber light on the hub mean?", "expected_sources": ["hub-setup-guide.pptx"]}
+{"id": "r22", "question": "How do I pair my hub with the app?", "expected_sources": ["hub-setup-guide.pptx"]}
+{"id": "r23", "question": "How much is the Lumio Cam?", "expected_sources": ["device-price-list.xlsx"]}
+{"id": "r24", "question": "What does a wall mount cost?", "expected_sources": ["device-price-list.xlsx"]}
+{"id": "r25", "question": "How long do you keep my personal data?", "expected_sources": ["privacy-policy.txt"]}
+{"id": "r26", "question": "How do I ask you to delete my data?", "expected_sources": ["privacy-policy.txt"]}
+{"id": "r27", "question": "Do you sell my personal information?", "expected_sources": ["privacy-policy.txt"]}
+{"id": "r28", "question": "My hub shows a red light, what should I do?", "expected_sources": ["troubleshooting-guide.odt", "hub-setup-guide.pptx"]}
+{"id": "r29", "question": "Does the hub work on 5 GHz Wi-Fi?", "expected_sources": ["troubleshooting-guide.odt"]}
+{"id": "r30", "question": "How do I factory reset the hub?", "expected_sources": ["troubleshooting-guide.odt"]}
+{"id": "r31", "question": "My bulb does not respond, how do I pair it again?", "expected_sources": ["troubleshooting-guide.odt"]}
+{"id": "r32", "question": "What time is phone support open?", "expected_sources": ["support-hours.rtf"]}
+{"id": "r33", "question": "How quickly do you answer emails?", "expected_sources": ["support-hours.rtf"]}
+{"id": "r34", "question": "Is chat support available at night?", "expected_sources": ["support-hours.rtf", "lumio-care-plans.docx"]}
+{"id": "r35", "question": "Do you have a discount code for winter?", "expected_sources": ["holiday-promo-terms.csv"]}
+{"id": "r36", "question": "When does the BUNDLE10 code expire?", "expected_sources": ["holiday-promo-terms.csv"]}
+{"id": "r37", "question": "Does Lumio work with Google Home?", "expected_sources": ["device-compatibility.ods"]}
+{"id": "r38", "question": "What can geofencing do?", "expected_sources": ["app-features.odp"]}
+{"id": "r39", "question": "How many loyalty points do I earn per dollar?", "expected_sources": ["customer/loyalty-program.md"], "audience": "customer"}
+{"id": "r40", "question": "When do my rewards points expire?", "expected_sources": ["customer/loyalty-program.md"], "audience": "customer"}

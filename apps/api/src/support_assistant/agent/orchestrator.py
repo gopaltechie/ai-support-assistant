@@ -58,6 +58,7 @@ class AgentResult:
     grounded: bool  # the answer cites at least one document
     abstained: bool  # a search found nothing relevant and no citation was used
     failed: bool = False
+    evidence: tuple[str, ...] = ()  # full text of every chunk the model was shown
 
 
 @dataclass(frozen=True, slots=True)
@@ -235,6 +236,7 @@ class Orchestrator:
             tools_used=tuple(tools_used),
             grounded=bool(citations),
             abstained=ledger.empty_searches > 0 and not citations,
+            evidence=ledger.texts(),
         )
 
 

@@ -47,6 +47,9 @@ class CitationLedger:
     def __len__(self) -> int:
         return len(self._chunks)
 
+    def texts(self) -> tuple[str, ...]:
+        return tuple(chunk.text for chunk in self._chunks)
+
     def citation(self, index: int) -> Citation | None:
         if not 1 <= index <= len(self._chunks):
             return None

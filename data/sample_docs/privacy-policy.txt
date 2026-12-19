@@ -1,0 +1,10 @@
+Lumio Home Privacy Policy
+
+What we collect
+We collect your name, email address, shipping address, order history and device diagnostics needed to run your Lumio devices. Lumio Cam video is processed on the device and is never sold or shared for advertising.
+
+How long we keep data
+We keep account and order data for 24 months after your last activity. Premium plan camera clips are stored encrypted for 30 days and then deleted automatically.
+
+Your rights
+You can ask us to export or delete your personal data at any time by emailing privacy@lumio.example. We complete deletion requests within 30 days. We do not sell personal data.

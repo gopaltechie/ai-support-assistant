@@ -10,9 +10,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError
 
+from support_assistant.adapters.memory.chunkstore import InMemoryChunkStore
+from support_assistant.application.ingest_directory import ingest_directory
 from support_assistant.config import Settings
 from support_assistant.container import build_container
 from support_assistant.entrypoints.http.app import create_app
+from tests.fakes import SAMPLE_DIR, make_ingest
 
 API_ROOT = Path(__file__).resolve().parents[1]
 TEST_DB_URL = os.environ.get(
@@ -55,3 +58,12 @@ def settings() -> Settings:
 @pytest.fixture
 def client(settings: Settings) -> TestClient:
     return TestClient(create_app(build_container(settings)))
+
+
+@pytest.fixture(scope="session")
+def sample_store() -> InMemoryChunkStore:
+    """The sample knowledge base (all formats) ingested into an in-memory store."""
+    store = InMemoryChunkStore()
+    report = ingest_directory(SAMPLE_DIR, make_ingest(store))
+    assert report.ok and not report.skipped, [r.error for r in report.results if r.error]
+    return store

@@ -33,6 +33,8 @@ make install
 make up                  # Postgres + pgvector
 make migrate
 make check               # lint, types, architecture rules, unit tests
+make ingest              # load the sample knowledge base (all 12 file formats)
+make ask Q="How long do I have to return a Hub?"
 make dev                 # http://localhost:8000/docs
 ```
 

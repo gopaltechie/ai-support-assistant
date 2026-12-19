@@ -3,7 +3,7 @@ UV      := python -m uv
 API     := $(UV) run --directory apps/api
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
-.PHONY: help install up down migrate seed ingest dev test test-integration lint typecheck arch eval check
+.PHONY: help install up down migrate seed ingest ask sample-docs dev test test-integration lint typecheck arch eval check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -19,6 +19,15 @@ down: ## Stop containers
 
 migrate: ## Apply database migrations
 	$(API) alembic upgrade head
+
+ingest: ## Ingest the sample knowledge base (or DIR=path)
+	$(API) support-assistant ingest $(or $(DIR),../../data/sample_docs)
+
+ask: ## Ask a question as an anonymous visitor: make ask Q="How long do I have to return a Hub?"
+	$(API) support-assistant ask "$(Q)"
+
+sample-docs: ## Regenerate the sample documents
+	$(API) python ../../scripts/generate_sample_docs.py
 
 dev: ## Run the API with auto-reload
 	$(API) uvicorn support_assistant.entrypoints.http.app:create_app --factory --reload --port 8000

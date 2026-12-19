@@ -8,6 +8,8 @@ from typing import Literal, Self
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+SCHEMA_EMBEDDING_DIM = 768  # vector(768) in migration 0002
+
 
 class Settings(BaseSettings):
     """All runtime configuration. Instantiation fails fast when the combination is unsafe."""
@@ -32,7 +34,18 @@ class Settings(BaseSettings):
 
     embedding_provider: Literal["gemini", "hashing"] = "hashing"
     embedding_model: str = "gemini-embedding-001"
-    embedding_dim: int = Field(default=768, ge=64, le=2000)
+    embedding_dim: int = Field(default=SCHEMA_EMBEDDING_DIM, ge=64, le=2000)
+
+    company_name: str = "Lumio Home"
+    llm_temperature: float = Field(default=0.2, ge=0.0, le=1.0)
+    llm_max_output_tokens: int = Field(default=1024, ge=64, le=8192)
+    agent_max_steps: int = Field(default=4, ge=1, le=8)
+
+    retrieval_candidates: int = Field(default=20, ge=1, le=100)
+    retrieval_rerank_pool: int = Field(default=12, ge=1, le=50)
+    retrieval_top_k: int = Field(default=5, ge=1, le=20)
+    retrieval_min_relevance: float = Field(default=0.30, ge=0.0, le=1.0)
+    max_upload_mb: int = Field(default=25, ge=1, le=200)
 
     @property
     def is_production(self) -> bool:
@@ -45,6 +58,11 @@ class Settings(BaseSettings):
             raise ValueError("GEMINI_API_KEY is required when a Gemini provider is selected")
         if self.is_production and self.storage_backend == "memory":
             raise ValueError("STORAGE_BACKEND=memory is not allowed in production")
+        if self.storage_backend == "postgres" and self.embedding_dim != SCHEMA_EMBEDDING_DIM:
+            raise ValueError(
+                f"EMBEDDING_DIM must be {SCHEMA_EMBEDDING_DIM} to match the database schema; "
+                "changing it needs a migration and re-embedding"
+            )
         return self
 
 

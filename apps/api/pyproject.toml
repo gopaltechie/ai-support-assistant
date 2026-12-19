@@ -1,0 +1,125 @@
+[project]
+name = "support-assistant"
+version = "0.1.0"
+description = "AI customer support assistant API"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  "structlog>=24.4",
+  "sqlalchemy>=2.0.36",
+  "psycopg[binary]>=3.2",
+  "alembic>=1.14",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "pytest-cov>=6.0",
+  "httpx>=0.27",
+  "ruff>=0.8",
+  "mypy>=1.13",
+  "import-linter>=2.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/support_assistant"]
+
+# --------------------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "C4", "PT", "RUF", "S", "N", "A", "T20"]
+ignore = ["RUF012", "N818"]  # N818: domain errors are named for what happened (NotFound)
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S311"]
+"**/migrations/**" = ["N999", "E501"]
+"src/support_assistant/entrypoints/cli/**" = ["T201"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["support_assistant"]
+
+# --------------------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+packages = ["support_assistant"]
+
+[[tool.mypy.overrides]]
+module = ["alembic.*", "pgvector.*", "fitz.*", "striprtf.*"]
+ignore_missing_imports = true
+
+# --------------------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "integration: needs a running Postgres (docker compose up -d db)",
+  "security: authentication/authorization boundary tests",
+]
+
+# --------------------------------------------------------------------------- import-linter
+# Enforces the dependency rule: dependencies point inward, framework and vendor
+# SDKs stay in adapters/entrypoints.
+[tool.importlinter]
+root_package = "support_assistant"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layered architecture"
+type = "layers"
+layers = [
+  "support_assistant.entrypoints",
+  "support_assistant.container",
+  "support_assistant.adapters",
+  "support_assistant.agent",
+  "support_assistant.application",
+  "support_assistant.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Core is framework- and vendor-free"
+type = "forbidden"
+source_modules = [
+  "support_assistant.domain",
+  "support_assistant.application",
+  "support_assistant.agent",
+]
+forbidden_modules = [
+  "fastapi",
+  "starlette",
+  "sqlalchemy",
+  "psycopg",
+  "alembic",
+  "google",
+  "argon2",
+  "fitz",
+  "docx",
+  "pptx",
+  "openpyxl",
+]
+
+[[tool.importlinter.contracts]]
+name = "Adapters do not depend on each other"
+type = "independence"
+modules = [
+  "support_assistant.adapters.llm",
+  "support_assistant.adapters.embeddings",
+  "support_assistant.adapters.vectorstore",
+  "support_assistant.adapters.crm",
+  "support_assistant.adapters.loaders",
+  "support_assistant.adapters.persistence",
+  "support_assistant.adapters.memory",
+]

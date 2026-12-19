@@ -1,0 +1,12 @@
+[project]
+name = "ai-support-assistant-workspace"
+version = "0.0.0"
+description = "uv workspace root for the AI customer support assistant"
+requires-python = ">=3.12"
+dependencies = []
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["apps/api"]

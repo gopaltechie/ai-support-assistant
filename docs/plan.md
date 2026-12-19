@@ -24,7 +24,7 @@ It must verify who the customer is before exposing personal data, hand off to a 
 | Channel | **Web chat only** (initial release) |
 | Document formats | PDF, Word (.docx/.doc), Excel (.xlsx/.xls), PowerPoint (.pptx/.ppt), OpenDocument (.odt/.ods/.odp), RTF, HTML, plain text, Markdown, CSV |
 | Reranker | Cross-encoder or LLM-based reranker, swappable |
-| Tooling | `uv` (Python deps + lockfile), `ruff` (lint/format), `mypy --strict`, `pnpm`, ESLint, Prettier, TypeScript `strict`, pre-commit hooks |
+| Tooling | `uv` (Python deps + lockfile), `ruff` (lint/format), `mypy --strict`, `npm`, ESLint, Prettier, TypeScript `strict`, pre-commit hooks |
 | Tests/CI | pytest, Vitest, Playwright (UI smoke), GitHub Actions (lint, types, tests, evals) |
 
 Rule: no vendor SDK is imported outside `adapters/`, so changing the model, vector store or CRM later is a config and adapter change.

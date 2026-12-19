@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 from sqlalchemy import Engine
 
@@ -13,16 +14,37 @@ from support_assistant.adapters.embeddings.hashing import HashingEmbedder
 from support_assistant.adapters.llm.gemini import GeminiLLM
 from support_assistant.adapters.llm.heuristic import HeuristicLLM
 from support_assistant.adapters.loaders import default_loaders
+from support_assistant.adapters.memory.accounts import (
+    InMemoryConversationRepository,
+    InMemorySessionStore,
+    InMemoryUserRepository,
+)
 from support_assistant.adapters.memory.chunkstore import InMemoryChunkStore
+from support_assistant.adapters.persistence.accounts import (
+    PgConversationRepository,
+    PgSessionStore,
+    PgUserRepository,
+)
 from support_assistant.adapters.persistence.database import create_db_engine, database_ready
+from support_assistant.adapters.security.passwords import Argon2PasswordHasher
+from support_assistant.adapters.security.ratelimit import InMemoryRateLimiter
 from support_assistant.adapters.vectorstore.pgvector import PgVectorChunkStore
+from support_assistant.agent.chat import ChatService
 from support_assistant.agent.orchestrator import AgentSettings, Orchestrator
 from support_assistant.agent.prompt_library import load_prompt
 from support_assistant.agent.tools import SearchDocsTool, ToolRegistry
+from support_assistant.application.auth import AuthService, AuthSettings
 from support_assistant.application.ingestion import (
     IngestDocument,
     IngestionSettings,
     LoaderRegistry,
+)
+from support_assistant.application.ports.accounts import (
+    ConversationRepository,
+    PasswordHasher,
+    RateLimiter,
+    SessionStore,
+    UserRepository,
 )
 from support_assistant.application.ports.clock import Clock
 from support_assistant.application.ports.llm import LLMClient
@@ -46,6 +68,13 @@ class Container:
     ingest: IngestDocument
     tools: ToolRegistry
     orchestrator: Orchestrator
+    users: UserRepository
+    sessions: SessionStore
+    conversations: ConversationRepository
+    limiter: RateLimiter
+    hasher: PasswordHasher
+    auth: AuthService
+    chat: ChatService
     engine: Engine | None = None
     readiness_checks: dict[str, ReadinessCheck] = field(default_factory=dict)
 
@@ -73,12 +102,19 @@ def build_container(settings: Settings | None = None) -> Container:
     engine: Engine | None = None
     readiness: dict[str, ReadinessCheck] = {}
     chunk_store: ChunkStore
+    users: UserRepository
+    sessions: SessionStore
+    conversations: ConversationRepository
     if settings.storage_backend == "postgres":
         engine = create_db_engine(settings.database_url)
         chunk_store = PgVectorChunkStore(engine)
+        users, sessions = PgUserRepository(engine), PgSessionStore(engine)
+        conversations = PgConversationRepository(engine)
         readiness["database"] = lambda: database_ready(engine)
     else:
         chunk_store = InMemoryChunkStore()
+        users, sessions = InMemoryUserRepository(), InMemorySessionStore()
+        conversations = InMemoryConversationRepository()
 
     retrieval = RetrievalService(
         chunk_store,
@@ -111,6 +147,22 @@ def build_container(settings: Settings | None = None) -> Container:
             company_name=settings.company_name,
         ),
     )
+    limiter = InMemoryRateLimiter(clock)
+    hasher: PasswordHasher = Argon2PasswordHasher()
+    auth = AuthService(
+        users,
+        sessions,
+        hasher,
+        limiter,
+        clock,
+        AuthSettings(
+            max_failed_attempts=settings.max_failed_logins,
+            lockout=timedelta(minutes=settings.lockout_minutes),
+            session_idle=timedelta(minutes=settings.session_idle_minutes),
+            session_lifetime=timedelta(hours=settings.session_lifetime_hours),
+        ),
+    )
+    chat = ChatService(conversations, orchestrator, clock)
     return Container(
         settings=settings,
         clock=clock,
@@ -122,6 +174,13 @@ def build_container(settings: Settings | None = None) -> Container:
         ingest=ingest,
         tools=tools,
         orchestrator=orchestrator,
+        users=users,
+        sessions=sessions,
+        conversations=conversations,
+        limiter=limiter,
+        hasher=hasher,
+        auth=auth,
+        chat=chat,
         engine=engine,
         readiness_checks=readiness,
     )

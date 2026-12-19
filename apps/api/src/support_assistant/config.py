@@ -47,9 +47,23 @@ class Settings(BaseSettings):
     retrieval_min_relevance: float = Field(default=0.35, ge=0.0, le=1.0)
     max_upload_mb: int = Field(default=25, ge=1, le=200)
 
+    # Web session security
+    allowed_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    session_cookie_name: str = "support_session"
+    session_idle_minutes: int = Field(default=30, ge=1, le=1440)
+    session_lifetime_hours: int = Field(default=8, ge=1, le=168)
+    max_failed_logins: int = Field(default=5, ge=3, le=20)
+    lockout_minutes: int = Field(default=15, ge=1, le=1440)
+    chat_rate_limit_per_minute: int = Field(default=20, ge=1, le=600)
+
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
+
+    @property
+    def cookie_secure(self) -> bool:
+        """Cookies are Secure-only outside local development."""
+        return self.app_env != "development"
 
     @model_validator(mode="after")
     def _validate_combination(self) -> Self:
@@ -58,6 +72,10 @@ class Settings(BaseSettings):
             raise ValueError("GEMINI_API_KEY is required when a Gemini provider is selected")
         if self.is_production and self.storage_backend == "memory":
             raise ValueError("STORAGE_BACKEND=memory is not allowed in production")
+        if self.is_production and any(
+            o.startswith("http://") or o == "*" for o in self.allowed_origins
+        ):
+            raise ValueError("ALLOWED_ORIGINS must be https origins in production")
         if self.storage_backend == "postgres" and self.embedding_dim != SCHEMA_EMBEDDING_DIM:
             raise ValueError(
                 f"EMBEDDING_DIM must be {SCHEMA_EMBEDDING_DIM} to match the database schema; "

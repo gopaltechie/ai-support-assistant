@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from support_assistant import __version__
 from support_assistant.container import Container, build_container
 from support_assistant.entrypoints.http.errors import install_error_handlers
 from support_assistant.entrypoints.http.middleware import RequestContextMiddleware
-from support_assistant.entrypoints.http.routes import health
+from support_assistant.entrypoints.http.origin import OriginCheckMiddleware
+from support_assistant.entrypoints.http.routes import admin, auth, chat, health
 from support_assistant.observability.logging import configure_logging
 
 
@@ -25,7 +27,17 @@ def create_app(container: Container | None = None) -> FastAPI:
         openapi_url=None if settings.is_production else "/openapi.json",
     )
     app.state.container = container
+    # Added innermost-first: CORS answers preflights, then the origin check, then request context.
+    app.add_middleware(OriginCheckMiddleware, allowed_origins=settings.allowed_origins)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "DELETE"],
+        allow_headers=["Content-Type"],
+    )
     app.add_middleware(RequestContextMiddleware)
     install_error_handlers(app)
-    app.include_router(health.router)
+    for router in (health.router, auth.router, chat.router, admin.router):
+        app.include_router(router)
     return app

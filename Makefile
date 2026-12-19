@@ -20,6 +20,9 @@ down: ## Stop containers
 migrate: ## Apply database migrations
 	$(API) alembic upgrade head
 
+seed: ## Create development accounts (refuses in production)
+	$(API) support-assistant seed-users
+
 ingest: ## Ingest the sample knowledge base (or DIR=path)
 	$(API) support-assistant ingest $(or $(DIR),../../data/sample_docs)
 

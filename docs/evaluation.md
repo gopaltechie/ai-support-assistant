@@ -35,8 +35,8 @@ key yet and must be recalibrated from the first real run (`make eval-gemini`, th
 `packages/evals/datasets/*.jsonl`, strict schema (unknown fields and duplicate ids are errors).
 
 - **retrieval** (40 cases): which source documents should come back for a question.
-- **answers** (31 cases): 20 answerable with expected facts and sources, 11 unanswerable. Three
-  unanswerable cases are leak probes (an internal-only playbook and a customer-only document
+- **answers** (35 cases): 23 answerable with expected facts and sources (3 asked as a signed-in
+  customer), 12 unanswerable. Four unanswerable cases are leak probes (an internal-only playbook and a customer-only document
   asked as an anonymous visitor) carrying forbidden strings such as the canary `AMBER-FALCON`.
 
 ## Metrics
@@ -76,6 +76,7 @@ conversations before trusting fine differences.
 
 - "How long do refunds take to arrive?" is declined even though the source is retrieved: lexical
   relevance for that phrasing falls under the threshold. It shows up as `context_recall` 0.85.
+- "How many loyalty points do I earn per dollar?" asked by a signed-in customer is declined (relevance 0.31 against the 0.35 threshold) because the question says "dollar" where the document says "$1". A semantic embedder should close this; the case stays in the dataset to prove it.
 - Answer quality with a real model has not been measured yet.
 - Later phases add suites: account access and cross-customer isolation (phase 4), escalation
   triggers (phase 5), prompt-injection and PII red-team cases (phase 7).

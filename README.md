@@ -14,7 +14,7 @@ An assistant that answers customer questions from company documents (RAG) and, a
 ## Architecture in one minute
 
 A modular monolith with ports and adapters; the core never imports a framework or vendor SDK, and CI enforces that. Details: [docs/architecture.md](docs/architecture.md) and the [decision records](docs/adr/).
-Evaluation method, metrics and gates: [docs/evaluation.md](docs/evaluation.md).
+Evaluation method, metrics and gates: [docs/evaluation.md](docs/evaluation.md). Security model: [docs/security.md](docs/security.md).
 
 ```
 apps/api         FastAPI service (domain, application, agent, adapters, entrypoints)
@@ -35,6 +35,7 @@ make up                  # Postgres + pgvector
 make migrate
 make check               # lint, types, architecture rules, unit tests
 make ingest              # load the sample knowledge base (all 12 file formats)
+make seed                # development accounts (alice, bob, agent, admin; see data/seed/users.json)
 make ask Q="How long do I have to return a Hub?"
 make eval                # quality gates (retrieval, answers, abstention, leaks)
 make dev                 # http://localhost:8000/docs

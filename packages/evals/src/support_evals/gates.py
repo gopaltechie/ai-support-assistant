@@ -70,7 +70,9 @@ def save_baseline(profile: str, store: str, metrics: dict[str, dict[str, float]]
         suite: {k: round(v, 4) for k, v in values.items() if k not in NOT_BASELINED}
         for suite, values in metrics.items()
     }
-    path.write_text(json.dumps(stable, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(stable, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
     return path
 
 

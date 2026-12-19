@@ -8,13 +8,16 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from sqlalchemy import text
 from support_assistant.agent.orchestrator import AgentResult, FinalEvent
+from support_assistant.application.accounts import provision_user
 from support_assistant.application.context import RequestContext
 from support_assistant.application.ingest_directory import IngestReport, ingest_directory
 from support_assistant.config import Settings
 from support_assistant.container import Container, build_container
+from support_assistant.domain.accounts import Principal, Role
 from support_assistant.domain.documents import Audience
 
 from support_evals import metrics as m
@@ -48,6 +51,7 @@ class Environment:
     profile: str
     store: str
     corpus: IngestReport
+    customer: Principal  # a signed-in customer, obtained through the real login path
 
 
 def build_environment(
@@ -83,7 +87,22 @@ def build_environment(
     if not corpus.ok:
         failures = [r.error for r in corpus.results if r.status == "failed"]
         raise RuntimeError(f"corpus failed to ingest: {failures}")
-    return Environment(container, profile, store, corpus)
+    return Environment(container, profile, store, corpus, _sign_in_eval_customer(container))
+
+
+def _sign_in_eval_customer(container: Container) -> Principal:
+    """Authenticate through the production use case; evals never forge an identity."""
+    password = "eval-only-" + uuid4().hex
+    provision_user(
+        container.users,
+        container.hasher,
+        username="eval-customer",
+        password=password,
+        role=Role.CUSTOMER,
+        display_name="Eval Customer",
+        customer_id="C-EVAL",
+    )
+    return container.auth.login("eval-customer", password, "127.0.0.1").principal
 
 
 # --------------------------------------------------------------------------- retrieval suite
@@ -136,8 +155,11 @@ def run_retrieval(env: Environment, cases: list[RetrievalCase]) -> SuiteResult:
 
 
 # --------------------------------------------------------------------------- answers suite
-def _answer(env: Environment, case_id: str, question: str) -> tuple[AgentResult, float]:
-    ctx = RequestContext(request_id=f"eval-{case_id}")
+def _answer(
+    env: Environment, case_id: str, question: str, audience: str = "public"
+) -> tuple[AgentResult, float]:
+    customer = env.customer.customer if audience == "customer" else None
+    ctx = RequestContext(request_id=f"eval-{case_id}", customer=customer)
     started = time.perf_counter()
     final: AgentResult | None = None
     for event in env.container.orchestrator.run(ctx, [], question):
@@ -165,7 +187,7 @@ def run_answers(
     results: list[CaseResult] = []
 
     for case in cases:
-        result, elapsed = _answer(env, case.id, case.question)
+        result, elapsed = _answer(env, case.id, case.question, case.audience)
         if progress:
             progress(case.id)
         latencies.append(elapsed)
@@ -246,7 +268,8 @@ def sweep_thresholds(
 ) -> list[SweepRow]:
     scored: list[tuple[AnswerCase, dict[str, float]]] = []
     for case in cases:
-        considered = env.container.retrieval.search(case.question, PUBLIC).considered
+        audiences = CUSTOMER if case.audience == "customer" else PUBLIC
+        considered = env.container.retrieval.search(case.question, audiences).considered
         best: dict[str, float] = {}
         for chunk in considered:
             best[chunk.source_path] = max(best.get(chunk.source_path, 0.0), chunk.relevance)

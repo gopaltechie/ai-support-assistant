@@ -1,0 +1,9 @@
+{
+  "_comment": "Development accounts for local use only. `support-assistant seed-users` refuses to run when APP_ENV=production.",
+  "users": [
+    {"username": "alice", "password": "alice-dev-pass-2024", "role": "customer", "display_name": "Alice Carter", "customer_id": "C-1001"},
+    {"username": "bob", "password": "bob-dev-pass-2024", "role": "customer", "display_name": "Bob Nguyen", "customer_id": "C-1002"},
+    {"username": "agent", "password": "agent-dev-pass-2024", "role": "agent", "display_name": "Sam Agent"},
+    {"username": "admin", "password": "admin-dev-pass-2024", "role": "admin", "display_name": "Ada Admin"}
+  ]
+}

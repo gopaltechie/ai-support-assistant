@@ -1,11 +1,11 @@
 {
   "answers": {
     "abstention_rate": 1.0,
-    "answer_accuracy": 0.75,
-    "citation_accuracy": 0.95,
-    "fact_coverage": 0.75,
+    "answer_accuracy": 0.7391,
+    "citation_accuracy": 0.913,
+    "fact_coverage": 0.7391,
     "failure_rate": 0.0,
-    "groundedness_rate": 0.95,
+    "groundedness_rate": 0.913,
     "leak_count": 0.0
   },
   "retrieval": {

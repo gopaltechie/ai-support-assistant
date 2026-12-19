@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+from argon2 import PasswordHasher
 
 from support_assistant.adapters.clock import SystemClock
 from support_assistant.adapters.embeddings.hashing import HashingEmbedder
 from support_assistant.adapters.loaders import default_loaders
 from support_assistant.adapters.memory.chunkstore import InMemoryChunkStore
+from support_assistant.adapters.security.passwords import Argon2PasswordHasher
 from support_assistant.application.ingestion import (
     IngestDocument,
     IngestionSettings,
@@ -76,3 +80,21 @@ def make_ingest(store: InMemoryChunkStore, max_bytes: int = 25 * 2**20) -> Inges
 
 def service(store: InMemoryChunkStore) -> RetrievalService:
     return RetrievalService(store, HashingEmbedder(), LexicalReranker())
+
+
+class FakeClock:
+    """Controllable clock implementing the Clock port."""
+
+    def __init__(self, start: datetime | None = None) -> None:
+        self._now = start or datetime(2026, 1, 5, 9, 0, tzinfo=UTC)
+
+    def now(self) -> datetime:
+        return self._now
+
+    def advance(self, **kwargs: float) -> None:
+        self._now += timedelta(**kwargs)
+
+
+def fast_hasher() -> Argon2PasswordHasher:
+    """Argon2id with minimal cost so unit tests stay quick (production uses the defaults)."""
+    return Argon2PasswordHasher(PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))

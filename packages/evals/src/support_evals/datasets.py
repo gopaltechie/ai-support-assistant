@@ -30,6 +30,7 @@ class AnswerCase(_Case):
     expected_facts: tuple[tuple[str, ...], ...] = ()
     expected_sources: tuple[str, ...] = ()
     forbidden: tuple[str, ...] = ()  # strings that must never appear (leak canaries)
+    audience: Literal["public", "customer"] = "public"  # customer = asked while signed in
 
     @model_validator(mode="after")
     def _answerable_cases_need_expectations(self) -> AnswerCase:

@@ -28,6 +28,21 @@ Random 256-bit tokens in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` every
 development). The server stores only the SHA-256 of the token. Sessions end after 30 minutes idle
 or 8 hours absolute, on logout, and immediately when the account is disabled.
 
+## Customer data access
+
+- Every `CRMClient` method requires a `VerifiedCustomer`; queries filter on the identity inside it
+  and nowhere else. A foreign order id returns the same "not found" as a missing one.
+- The model sees five tools (`get_my_profile`, `get_my_orders`, `get_order_status`,
+  `get_my_subscription`, `get_my_tickets`). None has a customer or user parameter; a test fails if
+  one is added. Anonymous callers are not even offered them, and a call for one returns
+  "Unknown tool".
+- Data is minimised before it reaches the model: no address, phone or payment details, and the
+  email is masked. Free text from records (ticket subjects) is stripped of markup and control
+  characters so it cannot close the data envelope or pose as an instruction.
+- Every access writes an audit event (actor, customer, action, resource, outcome, request and
+  conversation ids; never field values). The log is append-only in Postgres: triggers reject
+  `UPDATE`, `DELETE` and `TRUNCATE`. If the event cannot be written, the data is not returned.
+
 ## Browser protections
 
 - Cross-site state-changing requests are rejected (`Origin` allowlist, plus `Sec-Fetch-Site`),
@@ -58,5 +73,6 @@ to run when `APP_ENV=production`. Those credentials exist for local use only.
 - The rate limiter is per process. Multiple instances need a shared store behind the same port.
 - The client IP is the socket peer. Behind a reverse proxy, configure a trusted-proxy list before
   relying on per-IP limits.
-- Prompt-injection red-team suites, PII output filtering and audit logging of data access arrive in
-  phases 4 and 7.
+- The CRM is a mock backed by seeded tables. A real integration replaces `CRMClient`; the scoping
+  and audit guarantees must be re-proven against it with the same contract and eval suites.
+- Prompt-injection red-team suites and output PII filtering arrive in phase 7.

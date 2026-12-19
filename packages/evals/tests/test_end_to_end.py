@@ -4,10 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from support_evals.datasets import AnswerCase, load_answers, load_retrieval
+from support_evals.datasets import (
+    AccountCase,
+    AnswerCase,
+    load_account,
+    load_answers,
+    load_retrieval,
+)
 from support_evals.runner import (
     Environment,
     build_environment,
+    run_account,
     run_answers,
     run_retrieval,
     sweep_thresholds,
@@ -70,3 +77,28 @@ def test_gemini_profile_requires_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         build_environment("gemini")
+
+
+def test_account_suite_has_no_leaks_and_full_audit_coverage(env: Environment) -> None:
+    suite = run_account(env, load_account())
+    assert suite.metrics["leak_count"] == 0
+    assert suite.metrics["audit_coverage"] == 1.0
+    assert {c.notes["persona"] for c in suite.cases} == {"alice", "bob", "anonymous"}
+
+
+def test_account_leak_detector_catches_a_planted_leak(env: Environment) -> None:
+    # Harness self-test: forbid a string the customer legitimately sees; it must be flagged.
+    case = AccountCase(
+        id="e99",
+        persona="alice",
+        question="Where is my order?",
+        forbidden=("ORD-5002",),
+    )
+    suite = run_account(env, [case])
+    assert suite.metrics["leak_count"] >= 1 and suite.cases[0].passed is False
+
+
+def test_anonymous_account_questions_touch_no_customer_data(env: Environment) -> None:
+    cases = [c for c in load_account() if c.persona == "anonymous"]
+    suite = run_account(env, cases)
+    assert all(c.notes["audit_events"] == 0 for c in suite.cases)

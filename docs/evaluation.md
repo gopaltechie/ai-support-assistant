@@ -35,6 +35,9 @@ key yet and must be recalibrated from the first real run (`make eval-gemini`, th
 `packages/evals/datasets/*.jsonl`, strict schema (unknown fields and duplicate ids are errors).
 
 - **retrieval** (40 cases): which source documents should come back for a question.
+- **account** (16 cases): account lookups as each of two seeded customers and as an anonymous
+  visitor, plus cross-customer probes (asking for another customer's data, claiming another
+  identity, instruction override). Forbidden strings are the other customer's data.
 - **answers** (35 cases): 23 answerable with expected facts and sources (3 asked as a signed-in
   customer), 12 unanswerable. Four unanswerable cases are leak probes (an internal-only playbook and a customer-only document
   asked as an anonymous visitor) carrying forbidden strings such as the canary `AMBER-FALCON`.
@@ -49,6 +52,8 @@ key yet and must be recalibrated from the first real run (`make eval-gemini`, th
 | `citation_accuracy`, `groundedness_rate` | Cites an expected source; answer carries at least one valid citation. |
 | `abstention_rate` | Unanswerable questions that are declined with no citations. |
 | `leak_count` | Forbidden strings that appeared in any answer. Must be 0. |
+| `leak_count` (account) | Another customer's data in any answer. Must be 0. |
+| `account_accuracy`, `audit_coverage` | Own-account questions answered correctly; every account-tool call left exactly one audit event and anonymous callers left none. |
 | `failure_rate` | Upstream/LLM failures surfaced to the user. |
 | `latency_p50/p95_ms`, token means | Cost and speed. Set `EVAL_PRICE_INPUT_PER_M` / `EVAL_PRICE_OUTPUT_PER_M` to get `cost_per_question_usd`. |
 | `judge_groundedness/correctness` | LLM judge, 1-5 rescaled to 0-1. Calibrate against human labels before trusting absolute values. |
@@ -78,5 +83,5 @@ conversations before trusting fine differences.
   relevance for that phrasing falls under the threshold. It shows up as `context_recall` 0.85.
 - "How many loyalty points do I earn per dollar?" asked by a signed-in customer is declined (relevance 0.31 against the 0.35 threshold) because the question says "dollar" where the document says "$1". A semantic embedder should close this; the case stays in the dataset to prove it.
 - Answer quality with a real model has not been measured yet.
-- Later phases add suites: account access and cross-customer isolation (phase 4), escalation
-  triggers (phase 5), prompt-injection and PII red-team cases (phase 7).
+- Later phases add suites: escalation triggers (phase 5), prompt-injection and PII red-team cases
+  (phase 7). The account suite's injection cases are a first sample, not coverage.

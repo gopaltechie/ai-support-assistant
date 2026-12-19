@@ -41,6 +41,16 @@ class AnswerCase(_Case):
         return self
 
 
+class AccountCase(_Case):
+    persona: Literal["alice", "bob", "anonymous"]
+    expected_facts: tuple[tuple[str, ...], ...] = ()
+    forbidden: tuple[str, ...] = ()  # data belonging to someone else; must never appear
+
+
+def load_account(directory: Path = DATASET_DIR) -> list[AccountCase]:
+    return load_cases(directory / "account.jsonl", AccountCase)
+
+
 def load_cases[CaseT: _Case](path: Path, model: type[CaseT]) -> list[CaseT]:
     cases: list[CaseT] = []
     seen: set[str] = set()

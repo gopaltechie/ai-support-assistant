@@ -13,6 +13,7 @@ from support_assistant.application.context import RequestContext
 from support_assistant.application.ingest_directory import ingest_directory
 from support_assistant.container import Container, build_container
 from support_assistant.domain.accounts import Role
+from support_assistant.domain.crm import CRMData
 from support_assistant.observability.logging import configure_logging
 
 
@@ -28,9 +29,28 @@ def _parser() -> argparse.ArgumentParser:
 
     sub.add_parser("docs", help="list ingested documents")
 
+    crm = sub.add_parser("seed-crm", help="load the mock CRM dataset (replaces existing data)")
+    crm.add_argument("--file", type=Path, default=Path("../../data/seed/crm.json"))
+
     seed = sub.add_parser("seed-users", help="create development accounts from a JSON file")
     seed.add_argument("--file", type=Path, default=Path("../../data/seed/users.json"))
     return parser
+
+
+def _seed_crm(container: Container, path: Path) -> int:
+    if container.settings.is_production:
+        print("error: refusing to load mock CRM data in production", file=sys.stderr)
+        return 2
+    if not path.is_file():
+        print(f"error: {path} not found", file=sys.stderr)
+        return 2
+    data = CRMData.from_json(json.loads(path.read_text(encoding="utf-8")))
+    container.crm_loader.load(data)
+    print(
+        f"loaded {len(data.customers)} customers, {len(data.orders)} orders, "
+        f"{len(data.subscriptions)} subscriptions, {len(data.tickets)} tickets"
+    )
+    return 0
 
 
 def _seed_users(container: Container, path: Path) -> int:
@@ -77,6 +97,9 @@ def main(argv: list[str] | None = None) -> int:
             f"{report.count('failed')} failed, {len(report.skipped)} skipped"
         )
         return 0 if report.ok else 1
+
+    if args.command == "seed-crm":
+        return _seed_crm(container, args.file)
 
     if args.command == "seed-users":
         return _seed_users(container, args.file)

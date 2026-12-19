@@ -1,0 +1,31 @@
+{
+  "_comment": "Mock CRM data for local development and evaluation. Fictional people and orders.",
+  "customers": [
+    {"customer_id": "C-1001", "full_name": "Alice Carter", "email": "alice.carter@example.com", "tier": "Gold", "member_since": "2023-03-14", "loyalty_points": 1240},
+    {"customer_id": "C-1002", "full_name": "Bob Nguyen", "email": "bob.nguyen@example.com", "tier": "Silver", "member_since": "2024-08-02", "loyalty_points": 310}
+  ],
+  "orders": [
+    {"order_id": "ORD-5001", "customer_id": "C-1001", "placed_on": "2026-10-12", "status": "delivered", "total_cents": 24898,
+     "items": [{"name": "Lumio Hub", "quantity": 1, "unit_cents": 14999}, {"name": "Lumio Cam", "quantity": 1, "unit_cents": 9899}],
+     "carrier": "UPS", "tracking_number": "1Z-LH-884201", "delivered_on": "2026-10-17", "return_eligible_until": "2026-11-16"},
+    {"order_id": "ORD-5002", "customer_id": "C-1001", "placed_on": "2026-12-14", "status": "shipped", "total_cents": 4999,
+     "items": [{"name": "Lumio Wall Mount", "quantity": 1, "unit_cents": 4999}],
+     "carrier": "FedEx", "tracking_number": "FX-77120934", "estimated_delivery": "2026-12-22"},
+    {"order_id": "ORD-5003", "customer_id": "C-1001", "placed_on": "2026-12-18", "status": "processing", "total_cents": 7900,
+     "items": [{"name": "Lumio Smart Bulb 4-pack", "quantity": 1, "unit_cents": 7900}]},
+    {"order_id": "ORD-6001", "customer_id": "C-1002", "placed_on": "2026-09-03", "status": "delivered", "total_cents": 14999,
+     "items": [{"name": "Lumio Hub", "quantity": 1, "unit_cents": 14999}],
+     "carrier": "UPS", "tracking_number": "1Z-LH-662018", "delivered_on": "2026-09-08", "return_eligible_until": "2026-10-08"},
+    {"order_id": "ORD-6002", "customer_id": "C-1002", "placed_on": "2026-11-20", "status": "cancelled", "total_cents": 9899,
+     "items": [{"name": "Lumio Cam", "quantity": 1, "unit_cents": 9899}]}
+  ],
+  "subscriptions": [
+    {"customer_id": "C-1001", "plan": "Lumio Care Plus", "status": "active", "price_cents": 999, "currency": "USD", "renews_on": "2027-01-03"},
+    {"customer_id": "C-1002", "plan": "Lumio Care Premium", "status": "past_due", "price_cents": 1499, "currency": "USD", "renews_on": "2026-12-01"}
+  ],
+  "tickets": [
+    {"ticket_id": "T-9001", "customer_id": "C-1001", "subject": "Hub offline after firmware update", "status": "resolved", "opened_on": "2026-10-20", "last_update_on": "2026-10-22"},
+    {"ticket_id": "T-9002", "customer_id": "C-1001", "subject": "Question about warranty claim", "status": "open", "opened_on": "2026-12-10", "last_update_on": "2026-12-12"},
+    {"ticket_id": "T-9101", "customer_id": "C-1002", "subject": "Refund for wrong item", "status": "pending", "opened_on": "2026-11-25", "last_update_on": "2026-12-02"}
+  ]
+}

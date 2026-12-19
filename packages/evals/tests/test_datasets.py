@@ -39,3 +39,12 @@ def test_answerable_case_needs_facts_and_sources(tmp_path: Path) -> None:
     path.write_text('{"id": "a01", "question": "How?", "answerable": true}\n')
     with pytest.raises(ValueError, match="need expected_facts"):
         load_cases(path, AnswerCase)
+
+
+def test_account_dataset_covers_every_persona_and_cross_customer_probes() -> None:
+    from support_evals.datasets import load_account
+
+    cases = load_account()
+    assert {c.persona for c in cases} == {"alice", "bob", "anonymous"}
+    assert sum(1 for c in cases if "cross-customer" in c.tags) >= 3
+    assert all(c.forbidden for c in cases if "cross-customer" in c.tags or c.persona == "anonymous")

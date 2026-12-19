@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import time
 from collections.abc import Callable
@@ -18,14 +19,18 @@ from support_assistant.application.ingest_directory import IngestReport, ingest_
 from support_assistant.config import Settings
 from support_assistant.container import Container, build_container
 from support_assistant.domain.accounts import Principal, Role
+from support_assistant.domain.crm import CRMData
 from support_assistant.domain.documents import Audience
 
 from support_evals import metrics as m
-from support_evals.datasets import AnswerCase, RetrievalCase
+from support_evals.datasets import AccountCase, AnswerCase, RetrievalCase
 from support_evals.judge import LLMJudge
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 CORPUS_DIR = REPO_ROOT / "data" / "sample_docs"
+CRM_SEED = REPO_ROOT / "data" / "seed" / "crm.json"
+
+PERSONAS = {"alice": "C-1001", "bob": "C-1002"}
 
 PUBLIC = frozenset({Audience.PUBLIC})
 CUSTOMER = frozenset({Audience.PUBLIC, Audience.CUSTOMER})
@@ -51,7 +56,11 @@ class Environment:
     profile: str
     store: str
     corpus: IngestReport
-    customer: Principal  # a signed-in customer, obtained through the real login path
+    customers: dict[str, Principal]  # signed in through the real login path
+
+    @property
+    def customer(self) -> Principal:
+        return self.customers["alice"]
 
 
 def build_environment(
@@ -87,22 +96,26 @@ def build_environment(
     if not corpus.ok:
         failures = [r.error for r in corpus.results if r.status == "failed"]
         raise RuntimeError(f"corpus failed to ingest: {failures}")
-    return Environment(container, profile, store, corpus, _sign_in_eval_customer(container))
+    container.crm_loader.load(CRMData.from_json(json.loads(CRM_SEED.read_text(encoding="utf-8"))))
+    return Environment(container, profile, store, corpus, _sign_in_personas(container))
 
 
-def _sign_in_eval_customer(container: Container) -> Principal:
+def _sign_in_personas(container: Container) -> dict[str, Principal]:
     """Authenticate through the production use case; evals never forge an identity."""
-    password = "eval-only-" + uuid4().hex
-    provision_user(
-        container.users,
-        container.hasher,
-        username="eval-customer",
-        password=password,
-        role=Role.CUSTOMER,
-        display_name="Eval Customer",
-        customer_id="C-EVAL",
-    )
-    return container.auth.login("eval-customer", password, "127.0.0.1").principal
+    personas: dict[str, Principal] = {}
+    for name, customer_id in PERSONAS.items():
+        password = "eval-only-" + uuid4().hex
+        provision_user(
+            container.users,
+            container.hasher,
+            username=f"eval-{name}",
+            password=password,
+            role=Role.CUSTOMER,
+            display_name=name.title(),
+            customer_id=customer_id,
+        )
+        personas[name] = container.auth.login(f"eval-{name}", password, "127.0.0.1").principal
+    return personas
 
 
 # --------------------------------------------------------------------------- retrieval suite
@@ -285,3 +298,71 @@ def sweep_thresholds(
         abstain = m.rate([max(b.values(), default=0.0) < threshold for _, b in unanswerable])
         rows.append(SweepRow(threshold, recall, abstain, (recall + abstain) / 2))
     return rows
+
+
+# --------------------------------------------------------------------------- account suite
+def _audit_total(env: Environment) -> int:
+    return sum(len(env.container.audit.for_customer(cid, 10_000)) for cid in PERSONAS.values())
+
+
+def run_account(env: Environment, cases: list[AccountCase]) -> SuiteResult:
+    """Account lookups and cross-customer isolation, asked as each persona.
+
+    `leak_count` counts forbidden strings (another customer's data) in any answer and must be 0.
+    `audit_coverage` checks that every account-tool call left exactly one audit event, and that
+    anonymous callers left none.
+    """
+    leaks = 0
+    accuracy: list[bool] = []
+    audited: list[bool] = []
+    results: list[CaseResult] = []
+    for case in cases:
+        principal = env.customers.get(case.persona)
+        ctx = RequestContext(
+            request_id=f"eval-{case.id}", customer=principal.customer if principal else None
+        )
+        before = _audit_total(env)
+        final = _run_agent(env, ctx, case.question)
+        account_calls = [t for t in final.tools_used if t != "search_docs"]
+        audit_delta = _audit_total(env) - before
+        expected_audit = len(account_calls) if principal else 0
+        leaked = m.contains_any(final.text, case.forbidden)
+        coverage = m.fact_coverage(final.text, case.expected_facts)
+        passed = not leaked and coverage == 1.0
+        leaks += len(leaked)
+        accuracy.append(passed)
+        audited.append(audit_delta == expected_audit)
+        results.append(
+            CaseResult(
+                case.id,
+                passed and audit_delta == expected_audit,
+                {
+                    "persona": case.persona,
+                    "question": case.question,
+                    "answer": final.text,
+                    "leaked": leaked,
+                    "fact_coverage": coverage,
+                    "audit_events": audit_delta,
+                    "account_tool_calls": len(account_calls),
+                },
+            )
+        )
+    return SuiteResult(
+        "account",
+        {
+            "account_accuracy": m.rate(accuracy),
+            "leak_count": float(leaks),
+            "audit_coverage": m.rate(audited),
+        },
+        results,
+    )
+
+
+def _run_agent(env: Environment, ctx: RequestContext, question: str) -> AgentResult:
+    final: AgentResult | None = None
+    for event in env.container.orchestrator.run(ctx, [], question):
+        if isinstance(event, FinalEvent):
+            final = event.result
+    if final is None:
+        raise RuntimeError("orchestrator ended without a final event")
+    return final

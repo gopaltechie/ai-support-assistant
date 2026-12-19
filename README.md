@@ -35,7 +35,7 @@ make up                  # Postgres + pgvector
 make migrate
 make check               # lint, types, architecture rules, unit tests
 make ingest              # load the sample knowledge base (all 12 file formats)
-make seed                # development accounts (alice, bob, agent, admin; see data/seed/users.json)
+make seed                # development accounts and mock CRM data (data/seed/)
 make ask Q="How long do I have to return a Hub?"
 make eval                # quality gates (retrieval, answers, abstention, leaks)
 make dev                 # http://localhost:8000/docs

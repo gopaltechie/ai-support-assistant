@@ -60,6 +60,7 @@ ignore = ["RUF012", "N818"]  # N818: domain errors are named for what happened (
 "src/support_assistant/entrypoints/cli/**" = ["T201"]
 "src/support_assistant/adapters/vectorstore/pgvector.py" = ["S608"]  # SQL built from constants only
 "src/support_assistant/adapters/persistence/accounts.py" = ["S608"]  # column list is a constant
+"src/support_assistant/adapters/persistence/crm.py" = ["S608"]  # column list is a constant
 
 [tool.ruff.lint.isort]
 known-first-party = ["support_assistant"]

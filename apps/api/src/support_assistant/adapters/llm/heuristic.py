@@ -42,7 +42,8 @@ _ACCOUNT_ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"\b(my (account|profile|details|email|address)|account details)\b", re.I),
     ),
 )
-_ACCOUNT_WORDS = re.compile(r"\b(my|mine)\b", re.I)
+_ACCOUNT_WRAPPER = re.compile(r"</?account_data[^>]*>\n?")
+_ACCOUNT_WORDS = re.compile(r"\b(my|mine|i)\b", re.I)
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,7 +121,7 @@ class HeuristicLLM:
                     for m in _DOCUMENT.finditer(result.content)
                 )
             elif result.content.strip():
-                account_lines.append(result.content.strip())
+                account_lines.append(_ACCOUNT_WRAPPER.sub("", result.content).strip())
 
         # Trust retrieval order: best sentence from each passage, highest-ranked passages first.
         picked = [

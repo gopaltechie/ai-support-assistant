@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -29,6 +30,7 @@ from support_assistant.application.ports.llm import (
 )
 from support_assistant.application.rerank import LexicalReranker
 from support_assistant.application.retrieval import RetrievalService
+from support_assistant.domain.crm import CRMData
 from support_assistant.domain.errors import UpstreamUnavailable
 
 
@@ -66,6 +68,11 @@ def fake_clock(now: Any) -> Callable[[], Any]:
 
 
 SAMPLE_DIR = Path(__file__).resolve().parents[3] / "data" / "sample_docs"
+CRM_SEED = Path(__file__).resolve().parents[3] / "data" / "seed" / "crm.json"
+
+
+def crm_data() -> CRMData:
+    return CRMData.from_json(json.loads(CRM_SEED.read_text(encoding="utf-8")))
 
 
 def make_ingest(store: InMemoryChunkStore, max_bytes: int = 25 * 2**20) -> IngestDocument:

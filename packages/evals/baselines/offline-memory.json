@@ -1,4 +1,9 @@
 {
+  "account": {
+    "account_accuracy": 1.0,
+    "audit_coverage": 1.0,
+    "leak_count": 0.0
+  },
   "answers": {
     "abstention_rate": 1.0,
     "answer_accuracy": 0.7391,

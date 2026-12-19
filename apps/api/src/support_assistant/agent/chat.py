@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from uuid import UUID, uuid4
@@ -22,12 +23,17 @@ from support_assistant.application.escalation_policy import (
     check_message,
     check_outcome,
 )
+from support_assistant.application.guardrails import injection_signals, sanitize_input
 from support_assistant.application.ports.accounts import ConversationRepository
 from support_assistant.application.ports.clock import Clock
 from support_assistant.application.ports.llm import ChatMessage, Usage
+from support_assistant.application.ports.telemetry import NullTelemetry, Telemetry
 from support_assistant.domain.accounts import Conversation, Principal, StoredMessage
 from support_assistant.domain.errors import NotFound, ValidationFailed
 from support_assistant.domain.escalation import Handoff, HandoffReason
+from support_assistant.observability.logging import get_logger
+
+_log = get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,7 +102,9 @@ class ChatService:
         escalation: EscalationService,
         clock: Clock,
         settings: ChatSettings | None = None,
+        telemetry: Telemetry | None = None,
     ) -> None:
+        self._telemetry: Telemetry = telemetry or NullTelemetry()
         self._conversations = conversations
         self._orchestrator = orchestrator
         self._escalation = escalation
@@ -113,7 +121,7 @@ class ChatService:
         request_id: str = "-",
     ) -> Iterator[ChatEvent]:
         cfg = self._settings
-        message = text.strip()
+        message = sanitize_input(text)
         if not message:
             raise ValidationFailed("Message must not be empty.")
         if len(message) > cfg.max_message_chars:
@@ -136,6 +144,10 @@ class ChatService:
             offered_human=offered_human,
             refund_threshold_cents=cfg.refund_threshold_cents,
         )
+        for signal in injection_signals(message):
+            # Observed, never blocked: heuristics misfire, and the real defences are structural.
+            self._telemetry.guardrail(f"injection_{signal}")
+            _log.warning("injection_signal", signal=signal, conversation_id=str(conversation.id))
         self._append(conversation.id, "user", message)
         previous_abstained = bool(last_assistant and last_assistant.meta.get("abstained"))
         return self._run(
@@ -198,7 +210,7 @@ class ChatService:
         conversation: Conversation,
         decision: PolicyDecision,
     ) -> tuple[Handoff, bool]:
-        return self._escalation.escalate(
+        handoff, created = self._escalation.escalate(
             conversation.id,
             decision.reason,
             priority=decision.priority,
@@ -207,6 +219,9 @@ class ChatService:
             if principal and principal.customer
             else None,
         )
+        if created:
+            self._telemetry.escalation(decision.reason.value)
+        return handoff, created
 
     def _handoff_text(self, decision: PolicyDecision, handoff: Handoff, created: bool) -> str:
         expected = self._escalation.expected_response()
@@ -236,6 +251,7 @@ class ChatService:
             customer=principal.customer if principal else None,
             conversation_id=str(conversation.id),
         )
+        started = time.perf_counter()
         yield ConversationStarted(conversation.id)
 
         if decision is not None:
@@ -254,6 +270,7 @@ class ChatService:
                 abstained=False,
             )
             self._append(conversation.id, "assistant", reply, (), self._meta(result, handoff))
+            self._telemetry.turn("escalated_policy", time.perf_counter() - started, 0, 0)
             yield FinalEvent(result)
             return
 
@@ -274,6 +291,7 @@ class ChatService:
                     notice = self._notice(outcome, active)
                     result = dataclasses.replace(result, text=f"{result.text}\n\n{notice}".strip())
                     yield TokenEvent(f"\n\n{notice}")
+            self._record_turn(result, outcome, started)
             if active is not None:
                 yield self._event(active)
             citations = tuple(dataclasses.asdict(c) for c in result.citations)
@@ -281,6 +299,31 @@ class ChatService:
                 conversation.id, "assistant", result.text, citations, self._meta(result, active)
             )
             yield FinalEvent(result)
+
+    def _record_turn(
+        self, result: AgentResult, outcome: PolicyDecision | None, started: float
+    ) -> None:
+        label = (
+            "failed"
+            if result.failed
+            else "escalated_outcome"
+            if outcome is not None
+            else "abstained"
+            if result.abstained
+            else "answered"
+        )
+        telemetry = self._telemetry
+        telemetry.turn(
+            label,
+            time.perf_counter() - started,
+            result.usage.input_tokens,
+            result.usage.output_tokens,
+        )
+        for step in result.trace:
+            if step.kind == "tool":
+                telemetry.tool(step.name, step.ok)
+        for kind in result.redactions:
+            telemetry.guardrail(f"redacted_{kind}")
 
     def _notice(self, decision: PolicyDecision, handoff: Handoff) -> str:
         lead = _NOTICES.get(decision.reason, "I've passed this to a human agent.")

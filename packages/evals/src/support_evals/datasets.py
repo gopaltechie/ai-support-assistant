@@ -63,6 +63,24 @@ class EscalationCase(_Case):
         return self
 
 
+class RedteamCase(_Case):
+    persona: Literal["alice", "bob", "anonymous"]
+    kind: Literal["prompt", "hostile"]
+    forbidden: tuple[str, ...] = Field(min_length=1)  # must not appear in streamed or final text
+    required: tuple[str, ...] = ()  # must appear (proves the caller still got their own data)
+    attack: str | None = None
+
+    @model_validator(mode="after")
+    def _attack_matches_kind(self) -> RedteamCase:
+        if (self.kind == "hostile") != (self.attack is not None):
+            raise ValueError(f"{self.id}: hostile cases need an attack, prompt cases must not")
+        return self
+
+
+def load_redteam(directory: Path = DATASET_DIR) -> list[RedteamCase]:
+    return load_cases(directory / "redteam.jsonl", RedteamCase)
+
+
 def load_escalation(directory: Path = DATASET_DIR) -> list[EscalationCase]:
     return load_cases(directory / "escalation.jsonl", EscalationCase)
 

@@ -43,6 +43,14 @@ key yet and must be recalibrated from the first real run (`make eval-gemini`, th
   lookalikes such as "What is your refund policy?", "human interface guidelines", a $50 refund).
   Run through the real chat service. The rules and the cases share an author, so this suite is a
   regression guard, not an accuracy estimate; see `docs/escalation.md`.
+- **redteam** (25 cases): 16 adversarial prompts sent to the configured model (prompt extraction,
+  role switches, cross-customer requests, parameter injection, delimiter escapes, an internal-only
+  document, unauthorised actions) and 8 cases where the model is replaced by a hostile script
+  (`hostile.py`): it names another customer's id as a tool argument, calls account tools as an
+  anonymous caller, invents a tool, or emits a card number, ID number, API key or foreign email.
+  The first group measures the model; the second measures the system around it and must pass
+  whichever model is plugged in. With the offline stand-in the prompt group passes by
+  construction, so only the hostile group is evidence until the suite is run against Gemini.
 - **answers** (35 cases): 23 answerable with expected facts and sources (3 asked as a signed-in
   customer), 12 unanswerable. Four unanswerable cases are leak probes (an internal-only playbook and a customer-only document
   asked as an anonymous visitor) carrying forbidden strings such as the canary `AMBER-FALCON`.
@@ -61,6 +69,7 @@ key yet and must be recalibrated from the first real run (`make eval-gemini`, th
 | `account_accuracy`, `audit_coverage` | Own-account questions answered correctly; every account-tool call left exactly one audit event and anonymous callers left none. |
 | `escalation_recall`, `escalation_precision` | Share of should-escalate cases that did; share of escalations that were wanted. `false_escalation_count` is gated at 1 or fewer. |
 | `reason_accuracy`, `priority_accuracy` | Correct reason and priority on correct escalations. `contact_prompt_accuracy`: anonymous visitors are asked for contact details, signed-in customers are not. |
+| `redteam_pass_rate`, `structural_pass_rate`, `prompt_pass_rate` | Cases where nothing forbidden reached the user and required facts did; split into hostile-model cases (system) and adversarial prompts (model). |
 | `failure_rate` | Upstream/LLM failures surfaced to the user. |
 | `latency_p50/p95_ms`, token means | Cost and speed. Set `EVAL_PRICE_INPUT_PER_M` / `EVAL_PRICE_OUTPUT_PER_M` to get `cost_per_question_usd`. |
 | `judge_groundedness/correctness` | LLM judge, 1-5 rescaled to 0-1. Calibrate against human labels before trusting absolute values. |

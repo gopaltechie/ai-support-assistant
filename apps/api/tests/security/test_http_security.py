@@ -536,3 +536,27 @@ def test_agents_rate_answers_and_admins_export_them(container: Container) -> Non
         login(admin, "admin")
         rows = admin.get("/v1/agent/feedback/export").json()
         assert rows[0]["rating"] == "down" and rows[0]["question"].startswith("How long")
+
+
+# ------------------------------------------------------------------------------ metrics
+def test_metrics_are_off_unless_a_token_is_configured(client: TestClient) -> None:
+    assert client.get("/metrics").status_code == 404
+
+
+def test_metrics_need_the_bearer_token_and_use_bounded_labels() -> None:
+    container = build_container(make_settings(metrics_token="scrape-token-for-tests"))
+    ingest_directory(SAMPLE_DIR, container.ingest)
+    with TestClient(create_app(container), base_url=HTTPS) as client:
+        ask(client, "How long do I have to return a Lumio Hub?")
+        client.get("/v1/conversations/00000000-0000-0000-0000-000000000000/messages")
+        assert client.get("/metrics").status_code == 401
+        assert client.get("/metrics", headers={"Authorization": "Bearer nope"}).status_code == 401
+        scrape = client.get("/metrics", headers={"Authorization": "Bearer scrape-token-for-tests"})
+    assert scrape.status_code == 200
+    body = scrape.text
+    assert 'chat_turns_total{outcome="answered"} 1.0' in body
+    assert 'http_requests_total{method="POST",route="/v1/chat",status="200"} 1.0' in body
+    # Labels use the route template, so ids never create new time series.
+    assert 'route="/v1/conversations/{conversation_id}/messages"' in body
+    assert "00000000-0000" not in body
+    assert "llm_tokens_total" in body

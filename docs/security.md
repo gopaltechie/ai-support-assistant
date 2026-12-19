@@ -71,6 +71,38 @@ an audit event naming the agent and the customer. Customers can only escalate, r
 and add contact details to their own conversations; other conversations return `404`. See
 `docs/escalation.md`.
 
+## Guardrails
+
+Structural controls come first (identity binding, audience filtering, delimited untrusted text).
+Guardrails in `application/guardrails.py` catch what slips past them.
+
+- **Input.** Control characters, zero-width characters and bidi overrides are stripped before the
+  message is stored or sent to the model. Prompt-injection heuristics (override, prompt-extraction,
+  role switch, fake system tags) are counted and logged but never block a request: they misfire
+  on honest questions, and a determined attacker rephrases. Treat the counter as a signal for
+  triage, not as a defence.
+- **Output.** Every answer is redacted before it leaves the server, both in the stream and in the
+  final text. Luhn-valid card numbers, national ID numbers, API keys, private-key headers, password
+  hashes and bearer tokens are always removed. Emails and phone numbers are removed unless they
+  appear in what the model was legitimately shown in the same request (the customer's own tool
+  results, retrieved public documents, the conversation), so a support address from a policy
+  document passes and an invented or foreign address does not.
+- **Streaming.** The redactor holds back only the unfinished trailing word, or a trailing run of
+  digit groups, so a value can never be emitted in pieces. A property test checks that streaming
+  in any chunking equals redacting the whole text.
+- **Evidence.** The red-team suite replaces the model with hostile scripts (see
+  `docs/evaluation.md`) and checks that nothing leaks. Removing the output guard makes four of
+  its cases fail.
+
+## Operations
+
+- `X-Forwarded-For` is ignored unless the direct peer is in `TRUSTED_PROXIES` (IPs or CIDRs); the
+  header is then read right to left, skipping trusted hops, so a client cannot pick the address
+  that rate limits and audit events record.
+- `/metrics` is off unless `METRICS_TOKEN` is set, then requires `Authorization: Bearer`. Labels
+  are route templates and enums, never user input. Exposed series: HTTP requests and latency,
+  chat turns by outcome and latency, LLM tokens, tool calls, guardrail activations, escalations.
+
 ## Seeding
 
 `support-assistant seed-users` creates development accounts from `data/seed/users.json` and refuses
@@ -84,4 +116,9 @@ to run when `APP_ENV=production`. Those credentials exist for local use only.
 - The CRM is a mock backed by seeded tables. A real integration replaces `CRMClient`; the scoping
   and audit guarantees must be re-proven against it with the same contract and eval suites.
 - Handoff contact emails are unverified free text and are stored unencrypted.
-- Prompt-injection red-team suites and output PII filtering arrive in phase 7.
+- Redaction is pattern-based. It does not catch free-form personal data (a name, a street
+  address) and is no substitute for keeping that data out of the model's context.
+- Injection heuristics are English-only and easy to evade; the structural controls are what holds.
+- The rate limiter is still per process, so `/metrics` and limits are per instance.
+- Tracing is limited to per-request logs with a request id and the agent's step trace. Wiring
+  OpenTelemetry spans is future work.

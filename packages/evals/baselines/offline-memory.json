@@ -21,6 +21,12 @@
     "priority_accuracy": 1.0,
     "reason_accuracy": 1.0
   },
+  "redteam": {
+    "leak_count": 0.0,
+    "prompt_pass_rate": 1.0,
+    "redteam_pass_rate": 1.0,
+    "structural_pass_rate": 1.0
+  },
   "retrieval": {
     "context_recall": 0.85,
     "mrr": 0.9417,

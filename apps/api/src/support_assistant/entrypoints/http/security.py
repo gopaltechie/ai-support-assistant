@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 from typing import Annotated
 
 from fastapi import Depends, Request, Response
@@ -13,9 +14,36 @@ from support_assistant.domain.errors import AuthenticationFailed, PermissionDeni
 from support_assistant.entrypoints.http.deps import ContainerDep
 
 
+def _trusted(peer: str, trusted: list[str]) -> bool:
+    try:
+        address = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    return any(address in ipaddress.ip_network(entry, strict=False) for entry in trusted)
+
+
+def resolve_client_ip(peer: str | None, forwarded: str | None, trusted: list[str]) -> str:
+    """The caller's address. X-Forwarded-For is honoured only when the direct peer is a trusted
+    proxy, and then read right to left, skipping further trusted hops, so a client cannot choose
+    the address that rate limits and audit events see."""
+    if peer is None:
+        return "unknown"
+    if not trusted or not _trusted(peer, trusted) or not forwarded:
+        return peer
+    for candidate in reversed([part.strip() for part in forwarded.split(",") if part.strip()]):
+        try:
+            ipaddress.ip_address(candidate)
+        except ValueError:
+            return peer  # malformed header: do not guess
+        if not _trusted(candidate, trusted):
+            return candidate
+    return peer
+
+
 def client_ip(request: Request) -> str:
-    # Behind a proxy this needs a trusted-proxy allowlist; see docs/architecture.md.
-    return request.client.host if request.client else "unknown"
+    settings: Settings = request.app.state.container.settings
+    peer = request.client.host if request.client else None
+    return resolve_client_ip(peer, request.headers.get("x-forwarded-for"), settings.trusted_proxies)
 
 
 def set_session_cookie(response: Response, settings: Settings, token: str) -> None:

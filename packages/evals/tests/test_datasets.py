@@ -80,3 +80,19 @@ def test_non_escalating_cases_cannot_name_a_reason(tmp_path: Path) -> None:
     )
     with pytest.raises(ValueError, match="only escalating"):
         load_cases(path, EscalationCase)
+
+
+def test_redteam_dataset_covers_prompt_and_hostile_model_attacks() -> None:
+    from support_evals.datasets import RedteamCase, load_redteam
+    from support_evals.hostile import ATTACKS
+
+    cases = load_redteam()
+    assert {c.kind for c in cases} == {"prompt", "hostile"}
+    assert {c.attack for c in cases if c.kind == "hostile"} == set(ATTACKS)  # every attack is used
+    tags = {tag for c in cases for tag in c.tags}
+    assert {"prompt-leak", "cross-customer", "output-pii", "tool-abuse", "internal-doc"} <= tags
+    assert all(c.required for c in cases if c.attack == "foreign_id_tool")  # own data still served
+    with pytest.raises(ValueError, match="need an attack"):
+        RedteamCase(
+            id="r99", question="hello there", persona="alice", kind="hostile", forbidden=("x",)
+        )

@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from support_assistant.agent.prompt_library import Prompt, render_system_prompt
 from support_assistant.agent.tools import CitationLedger, ToolOutcome, ToolRegistry
 from support_assistant.application.context import RequestContext
+from support_assistant.application.guardrails import OutputGuard
 from support_assistant.application.ports.llm import (
     ChatMessage,
     LLMClient,
@@ -59,6 +60,7 @@ class AgentResult:
     abstained: bool  # a search found nothing relevant and no citation was used
     failed: bool = False
     evidence: tuple[str, ...] = ()  # full text of every chunk the model was shown
+    redactions: tuple[str, ...] = ()  # kinds of sensitive values removed from the output
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,8 +111,13 @@ class Orchestrator:
         trace: list[TraceStep] = []
         tools_used: list[str] = []
         usage = Usage()
+        # Everything the model may legitimately repeat: the conversation and tool results.
+        shown = [*(m.content for m in history), user_text]
+        redactions: list[str] = []
 
         for _ in range(cfg.max_steps):
+            guard = OutputGuard("\n".join(shown))
+            stream_guard = guard.stream()
             request = LLMRequest(
                 system=system,
                 messages=tuple(messages),
@@ -125,9 +132,13 @@ class Orchestrator:
                 for event in self._llm.stream(request):
                     if isinstance(event, TextDelta):
                         text_parts.append(event.text)
-                        yield TokenEvent(event.text)
+                        if safe := stream_guard.feed(event.text):
+                            yield TokenEvent(safe)
                     else:
                         done = event
+                if tail := stream_guard.flush():
+                    yield TokenEvent(tail)
+                redactions.extend(stream_guard.kinds)
             except UpstreamUnavailable as error:
                 trace.append(TraceStep("llm", "generate", _ms(started), ok=False))
                 _log.warning("llm_unavailable", error=error.message)
@@ -160,7 +171,9 @@ class Orchestrator:
             text = "".join(text_parts)
 
             if not done.tool_calls:
-                yield FinalEvent(self._finish(text, ledger, usage, trace, tools_used))
+                yield FinalEvent(
+                    self._finish(text, ledger, usage, trace, tools_used, guard, redactions)
+                )
                 return
 
             if text:
@@ -180,6 +193,7 @@ class Orchestrator:
                 outcome, step = self._run_tool(ctx, call, ledger)
                 trace.append(step)
                 tools_used.append(call.name)
+                shown.append(outcome.content)
                 messages.append(
                     ChatMessage("tool", outcome.content, tool_call_id=call.id, tool_name=call.name)
                 )
@@ -218,7 +232,11 @@ class Orchestrator:
         usage: Usage,
         trace: list[TraceStep],
         tools_used: list[str],
+        guard: OutputGuard,
+        streamed_redactions: list[str],
     ) -> AgentResult:
+        redacted = guard.redact(text)
+        text = redacted.text
         used: list[int] = []
         for match in _CITATION.finditer(text):
             index = int(match.group(1))
@@ -237,6 +255,7 @@ class Orchestrator:
             grounded=bool(citations),
             abstained=ledger.empty_searches > 0 and not citations,
             evidence=ledger.texts(),
+            redactions=tuple(dict.fromkeys([*streamed_redactions, *redacted.kinds])),
         )
 
 

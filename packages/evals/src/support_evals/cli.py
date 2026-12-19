@@ -20,6 +20,7 @@ from support_evals.datasets import (
     load_account,
     load_answers,
     load_escalation,
+    load_redteam,
     load_retrieval,
 )
 from support_evals.judge import LLMJudge
@@ -30,6 +31,7 @@ from support_evals.runner import (
     run_account,
     run_answers,
     run_escalation,
+    run_redteam,
     run_retrieval,
     sweep_thresholds,
 )
@@ -48,7 +50,9 @@ def _parser() -> argparse.ArgumentParser:
     run = sub.add_parser("run", help="run suites and apply the quality gates")
     common(run)
     run.add_argument(
-        "--suite", action="append", choices=["retrieval", "answers", "account", "escalation"]
+        "--suite",
+        action="append",
+        choices=["retrieval", "answers", "account", "escalation", "redteam"],
     )
     run.add_argument("--judge", action="store_true", help="add LLM-as-judge scores (needs gemini)")
     run.add_argument("--report", type=Path, help="write the full JSON report here")
@@ -91,7 +95,7 @@ def _print_suite(suite: SuiteResult, verbose: bool) -> None:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     env = build_environment(args.profile, args.store)
-    suites = set(args.suite or ["retrieval", "answers", "account", "escalation"])
+    suites = set(args.suite or ["retrieval", "answers", "account", "escalation", "redteam"])
     results: list[SuiteResult] = []
     if "retrieval" in suites:
         results.append(run_retrieval(env, load_retrieval()))
@@ -102,6 +106,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         results.append(run_account(env, load_account()))
     if "escalation" in suites:
         results.append(run_escalation(env, load_escalation()))
+    if "redteam" in suites:
+        results.append(run_redteam(env, load_redteam()))
 
     print(f"profile={args.profile} store={args.store} model={env.container.settings.llm_model}")
     if args.profile == "offline":

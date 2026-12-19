@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     lockout_minutes: int = Field(default=15, ge=1, le=1440)
     chat_rate_limit_per_minute: int = Field(default=20, ge=1, le=600)
 
+    # Operations
+    trusted_proxies: list[str] = []  # peers allowed to set X-Forwarded-For (IPs or CIDRs)
+    metrics_token: str = ""  # Bearer token for /metrics; empty disables the endpoint
+
     # Escalation
     large_refund_threshold_usd: int = Field(default=200, ge=1)
     support_timezone: str = "America/New_York"

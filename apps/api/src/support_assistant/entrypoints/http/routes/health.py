@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
+import hmac
+
+from fastapi import APIRouter, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from support_assistant import __version__
+from support_assistant.adapters.telemetry.prometheus import CONTENT_TYPE
 from support_assistant.entrypoints.http.deps import ContainerDep
 
 router = APIRouter(tags=["health"])
@@ -23,6 +26,18 @@ class Readiness(BaseModel):
 @router.get("/healthz", response_model=Liveness)
 def liveness() -> Liveness:
     return Liveness(status="ok", version=__version__)
+
+
+@router.get("/metrics", include_in_schema=False)
+def metrics(request: Request, container: ContainerDep) -> Response:
+    """Prometheus scrape endpoint. Off unless METRICS_TOKEN is set; then Bearer-protected."""
+    expected = container.settings.metrics_token
+    supplied = request.headers.get("authorization", "").removeprefix("Bearer ").strip()
+    if not expected:
+        return Response(status_code=404)
+    if not hmac.compare_digest(supplied.encode(), expected.encode()):
+        return Response(status_code=401, headers={"WWW-Authenticate": "Bearer"})
+    return Response(container.telemetry.render(), media_type=CONTENT_TYPE)
 
 
 @router.get("/readyz", response_model=Readiness, responses={503: {"model": Readiness}})

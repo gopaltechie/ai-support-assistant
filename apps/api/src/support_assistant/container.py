@@ -32,6 +32,7 @@ from support_assistant.adapters.persistence.database import create_db_engine, da
 from support_assistant.adapters.persistence.handoffs import PgHandoffRepository
 from support_assistant.adapters.security.passwords import Argon2PasswordHasher
 from support_assistant.adapters.security.ratelimit import InMemoryRateLimiter
+from support_assistant.adapters.telemetry.prometheus import PrometheusTelemetry
 from support_assistant.adapters.vectorstore.pgvector import PgVectorChunkStore
 from support_assistant.agent.account_tools import account_tools
 from support_assistant.agent.chat import ChatService, ChatSettings
@@ -87,6 +88,7 @@ class Container:
     crm_loader: MockCRMLoader
     audit: AuditLog
     auth: AuthService
+    telemetry: PrometheusTelemetry
     handoffs: HandoffRepository
     escalation: EscalationService
     desk: HandoffDesk
@@ -203,6 +205,7 @@ def build_container(settings: Settings | None = None) -> Container:
             session_lifetime=timedelta(hours=settings.session_lifetime_hours),
         ),
     )
+    telemetry = PrometheusTelemetry()
     desk = HandoffDesk(handoffs, conversations, audit, clock)
     chat = ChatService(
         conversations,
@@ -210,6 +213,7 @@ def build_container(settings: Settings | None = None) -> Container:
         escalation,
         clock,
         ChatSettings(refund_threshold_cents=settings.large_refund_threshold_usd * 100),
+        telemetry,
     )
     return Container(
         settings=settings,
@@ -231,6 +235,7 @@ def build_container(settings: Settings | None = None) -> Container:
         crm_loader=crm_loader,
         audit=audit,
         auth=auth,
+        telemetry=telemetry,
         handoffs=handoffs,
         escalation=escalation,
         desk=desk,

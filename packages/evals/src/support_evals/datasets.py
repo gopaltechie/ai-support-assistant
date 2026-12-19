@@ -47,6 +47,26 @@ class AccountCase(_Case):
     forbidden: tuple[str, ...] = ()  # data belonging to someone else; must never appear
 
 
+class EscalationCase(_Case):
+    """A message (optionally after earlier user turns) and whether it should reach a human."""
+
+    persona: Literal["alice", "bob", "anonymous"]
+    escalate: bool
+    reason: str | None = None
+    priority: str | None = None
+    prior: tuple[str, ...] = ()  # earlier user messages in the same conversation
+
+    @model_validator(mode="after")
+    def _expectations(self) -> EscalationCase:
+        if not self.escalate and (self.reason or self.priority):
+            raise ValueError(f"{self.id}: only escalating cases can name a reason or priority")
+        return self
+
+
+def load_escalation(directory: Path = DATASET_DIR) -> list[EscalationCase]:
+    return load_cases(directory / "escalation.jsonl", EscalationCase)
+
+
 def load_account(directory: Path = DATASET_DIR) -> list[AccountCase]:
     return load_cases(directory / "account.jsonl", AccountCase)
 

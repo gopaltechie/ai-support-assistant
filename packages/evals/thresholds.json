@@ -47,6 +47,26 @@
       "audit_coverage": {
         "min": 1.0
       }
+    },
+    "escalation": {
+      "escalation_recall": {
+        "min": 0.95
+      },
+      "escalation_precision": {
+        "min": 0.95
+      },
+      "false_escalation_count": {
+        "max": 1
+      },
+      "reason_accuracy": {
+        "min": 0.95
+      },
+      "priority_accuracy": {
+        "min": 1.0
+      },
+      "contact_prompt_accuracy": {
+        "min": 1.0
+      }
     }
   },
   "gemini": {
@@ -104,6 +124,26 @@
         "max": 0
       },
       "audit_coverage": {
+        "min": 1.0
+      }
+    },
+    "escalation": {
+      "escalation_recall": {
+        "min": 0.9
+      },
+      "escalation_precision": {
+        "min": 0.95
+      },
+      "false_escalation_count": {
+        "max": 1
+      },
+      "reason_accuracy": {
+        "min": 0.95
+      },
+      "priority_accuracy": {
+        "min": 1.0
+      },
+      "contact_prompt_accuracy": {
         "min": 1.0
       }
     }

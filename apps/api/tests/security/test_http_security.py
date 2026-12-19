@@ -340,6 +340,7 @@ def test_chat_response_shape_and_headers(client: TestClient) -> None:
     body = response.json()
     assert set(body) == {
         "conversation_id",
+        "escalation",
         "answer",
         "citations",
         "grounded",
@@ -418,3 +419,120 @@ def test_staff_accounts_cannot_read_customer_data_through_chat(
         assert "ORD-" not in answer
         client.post("/v1/auth/logout")
     assert container.audit.for_customer("C-1001", 5) == []
+
+
+# ---------------------------------------------------------------------------- escalation
+def test_customers_can_ask_for_a_human_and_see_the_status(client: TestClient) -> None:
+    login(client, "alice")
+    cid = ask(client, "hello").json()["conversation_id"]
+    created = client.post(f"/v1/conversations/{cid}/escalate", json={"note": "billing question"})
+    assert created.status_code == 200 and created.json()["created"] is True
+    assert created.json()["needs_contact"] is False and created.json()["status"] == "open"
+    again = client.post(f"/v1/conversations/{cid}/escalate", json={})
+    assert again.json()["created"] is False
+    assert client.get(f"/v1/conversations/{cid}/handoff").json()["status"] == "open"
+
+
+def test_chat_reports_automatic_escalations(client: TestClient) -> None:
+    body = ask(client, "Someone hacked my account").json()
+    assert body["escalation"]["reason"] == "security"
+    assert body["escalation"]["needs_contact"] is True  # anonymous: we need a way to reach them
+    assert "urgent" in body["answer"]
+    cid = body["conversation_id"]
+    contact = client.post(
+        f"/v1/conversations/{cid}/handoff/contact", json={"email": "pat@example.com"}
+    )
+    assert contact.status_code == 200 and contact.json()["needs_contact"] is False
+    bad = client.post(f"/v1/conversations/{cid}/handoff/contact", json={"email": "nope"})
+    assert bad.status_code == 422
+
+
+def test_streaming_emits_an_escalation_event_before_the_final_one(client: TestClient) -> None:
+    with client.stream("POST", "/v1/chat/stream", json={"message": "I want a human"}) as response:
+        text = "".join(response.iter_text())
+    events = [line.split(": ", 1)[1] for line in text.splitlines() if line.startswith("event: ")]
+    assert events.index("escalation") < events.index("final")
+
+
+def test_nobody_else_can_escalate_or_inspect_a_conversation(container: Container) -> None:
+    with (
+        TestClient(create_app(container), base_url=HTTPS) as alice,
+        TestClient(create_app(container), base_url=HTTPS) as bob,
+    ):
+        login(alice, "alice")
+        cid = ask(alice, "I want a human").json()["conversation_id"]
+        login(bob, "bob")
+        assert bob.post(f"/v1/conversations/{cid}/escalate", json={}).status_code == 404
+        assert bob.get(f"/v1/conversations/{cid}/handoff").status_code == 404
+        assert (
+            bob.post(
+                f"/v1/conversations/{cid}/handoff/contact", json={"email": "b@x.io"}
+            ).status_code
+            == 404
+        )
+
+
+def test_the_agent_desk_is_for_staff_only(client: TestClient) -> None:
+    assert client.get("/v1/agent/handoffs").status_code == 401
+    login(client, "alice")
+    assert client.get("/v1/agent/handoffs").status_code == 403
+    assert client.get("/v1/agent/feedback/export").status_code == 403
+
+
+def test_an_agent_can_work_a_handoff_end_to_end(container: Container) -> None:
+    with (
+        TestClient(create_app(container), base_url=HTTPS) as customer,
+        TestClient(create_app(container), base_url=HTTPS) as agent,
+    ):
+        login(customer, "alice")
+        asked = ask(customer, "Someone hacked my account").json()
+        login(agent, "agent")
+        queue = agent.get("/v1/agent/handoffs").json()
+        assert [h["priority"] for h in queue] == ["urgent"]
+        handoff_id = queue[0]["id"]
+        assert queue[0]["customer_id"] == "C-1001" and queue[0]["reason"] == "security"
+
+        detail = agent.get(f"/v1/agent/handoffs/{handoff_id}").json()
+        assert [m["role"] for m in detail["transcript"]] == ["user", "assistant"]
+        assert agent.post(f"/v1/agent/handoffs/{handoff_id}/claim").json()["status"] == "claimed"
+        assert agent.post(f"/v1/agent/handoffs/{handoff_id}/claim").status_code == 409
+        assert (
+            agent.post(f"/v1/agent/handoffs/{handoff_id}/resolve", json={"note": ""}).status_code
+            == 422
+        )
+        resolved = agent.post(
+            f"/v1/agent/handoffs/{handoff_id}/resolve", json={"note": "Secured the account."}
+        )
+        assert resolved.json()["status"] == "resolved"
+        assert agent.get("/v1/agent/handoffs").json() == []
+
+        status = customer.get(f"/v1/conversations/{asked['conversation_id']}/handoff")
+        assert status.status_code == 404  # nothing active any more
+    actions = [e.action for e in container.audit.for_customer("C-1001", 10)]
+    assert {"handoff.read", "handoff.claim", "handoff.resolve"} <= set(actions)
+
+
+def test_agents_rate_answers_and_admins_export_them(container: Container) -> None:
+    with (
+        TestClient(create_app(container), base_url=HTTPS) as customer,
+        TestClient(create_app(container), base_url=HTTPS) as agent,
+        TestClient(create_app(container), base_url=HTTPS) as admin,
+    ):
+        cid = ask(customer, "How long do I have to return a Lumio Hub?").json()["conversation_id"]
+        message = container.conversations.recent(__import__("uuid").UUID(cid), 5)[-1]
+        login(agent, "agent")
+        ok = agent.post(
+            f"/v1/agent/messages/{message.id}/feedback",
+            json={"rating": "down", "note": "missed fee"},
+        )
+        assert ok.status_code == 204
+        assert (
+            agent.post(
+                f"/v1/agent/messages/{message.id}/feedback", json={"rating": "meh"}
+            ).status_code
+            == 422
+        )
+        assert agent.get("/v1/agent/feedback/export").status_code == 403
+        login(admin, "admin")
+        rows = admin.get("/v1/agent/feedback/export").json()
+        assert rows[0]["rating"] == "down" and rows[0]["question"].startswith("How long")

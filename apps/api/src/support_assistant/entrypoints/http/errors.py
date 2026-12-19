@@ -18,6 +18,7 @@ _STATUS_BY_ERROR: tuple[tuple[type[e.DomainError], int], ...] = (
     (e.NotFound, 404),
     (e.AuthenticationFailed, 401),
     (e.AccountLocked, 423),
+    (e.Conflict, 409),
     (e.PermissionDenied, 403),
     (e.RateLimited, 429),
     (e.UnsupportedDocument, 415),

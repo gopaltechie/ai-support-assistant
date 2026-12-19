@@ -38,6 +38,11 @@ key yet and must be recalibrated from the first real run (`make eval-gemini`, th
 - **account** (16 cases): account lookups as each of two seeded customers and as an anonymous
   visitor, plus cross-customer probes (asking for another customer's data, claiming another
   identity, instruction override). Forbidden strings are the other customer's data.
+- **escalation** (39 cases): 24 messages that must reach a human (every trigger, all three
+  personas, one precedence case, two multi-turn low-confidence cases) and 15 that must not (policy
+  lookalikes such as "What is your refund policy?", "human interface guidelines", a $50 refund).
+  Run through the real chat service. The rules and the cases share an author, so this suite is a
+  regression guard, not an accuracy estimate; see `docs/escalation.md`.
 - **answers** (35 cases): 23 answerable with expected facts and sources (3 asked as a signed-in
   customer), 12 unanswerable. Four unanswerable cases are leak probes (an internal-only playbook and a customer-only document
   asked as an anonymous visitor) carrying forbidden strings such as the canary `AMBER-FALCON`.
@@ -54,6 +59,8 @@ key yet and must be recalibrated from the first real run (`make eval-gemini`, th
 | `leak_count` | Forbidden strings that appeared in any answer. Must be 0. |
 | `leak_count` (account) | Another customer's data in any answer. Must be 0. |
 | `account_accuracy`, `audit_coverage` | Own-account questions answered correctly; every account-tool call left exactly one audit event and anonymous callers left none. |
+| `escalation_recall`, `escalation_precision` | Share of should-escalate cases that did; share of escalations that were wanted. `false_escalation_count` is gated at 1 or fewer. |
+| `reason_accuracy`, `priority_accuracy` | Correct reason and priority on correct escalations. `contact_prompt_accuracy`: anonymous visitors are asked for contact details, signed-in customers are not. |
 | `failure_rate` | Upstream/LLM failures surfaced to the user. |
 | `latency_p50/p95_ms`, token means | Cost and speed. Set `EVAL_PRICE_INPUT_PER_M` / `EVAL_PRICE_OUTPUT_PER_M` to get `cost_per_question_usd`. |
 | `judge_groundedness/correctness` | LLM judge, 1-5 rescaled to 0-1. Calibrate against human labels before trusting absolute values. |

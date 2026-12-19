@@ -19,6 +19,7 @@ from support_evals.datasets import (
     RetrievalCase,
     load_account,
     load_answers,
+    load_escalation,
     load_retrieval,
 )
 from support_evals.judge import LLMJudge
@@ -28,6 +29,7 @@ from support_evals.runner import (
     build_environment,
     run_account,
     run_answers,
+    run_escalation,
     run_retrieval,
     sweep_thresholds,
 )
@@ -45,7 +47,9 @@ def _parser() -> argparse.ArgumentParser:
 
     run = sub.add_parser("run", help="run suites and apply the quality gates")
     common(run)
-    run.add_argument("--suite", action="append", choices=["retrieval", "answers", "account"])
+    run.add_argument(
+        "--suite", action="append", choices=["retrieval", "answers", "account", "escalation"]
+    )
     run.add_argument("--judge", action="store_true", help="add LLM-as-judge scores (needs gemini)")
     run.add_argument("--report", type=Path, help="write the full JSON report here")
     run.add_argument("--update-baseline", action="store_true", help="accept current numbers")
@@ -64,7 +68,12 @@ def _format(value: float, metric: str) -> str:
         return f"{value:8.1f}"
     if metric.endswith("_usd"):
         return f"{value:8.5f}"
-    if metric in {"leak_count", "input_tokens_mean", "output_tokens_mean"}:
+    if metric in {
+        "leak_count",
+        "false_escalation_count",
+        "input_tokens_mean",
+        "output_tokens_mean",
+    }:
         return f"{value:8.0f}"
     return f"{value:8.3f}"
 
@@ -82,7 +91,7 @@ def _print_suite(suite: SuiteResult, verbose: bool) -> None:
 
 def _cmd_run(args: argparse.Namespace) -> int:
     env = build_environment(args.profile, args.store)
-    suites = set(args.suite or ["retrieval", "answers", "account"])
+    suites = set(args.suite or ["retrieval", "answers", "account", "escalation"])
     results: list[SuiteResult] = []
     if "retrieval" in suites:
         results.append(run_retrieval(env, load_retrieval()))
@@ -91,6 +100,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         results.append(run_answers(env, load_answers(), judge))
     if "account" in suites:
         results.append(run_account(env, load_account()))
+    if "escalation" in suites:
+        results.append(run_escalation(env, load_escalation()))
 
     print(f"profile={args.profile} store={args.store} model={env.container.settings.llm_model}")
     if args.profile == "offline":

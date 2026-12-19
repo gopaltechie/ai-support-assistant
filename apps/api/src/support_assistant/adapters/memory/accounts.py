@@ -114,6 +114,13 @@ class InMemoryConversationRepository:
     def count(self, conversation_id: UUID) -> int:
         return len(self._messages.get(conversation_id, []))
 
+    def get_message(self, message_id: UUID) -> StoredMessage | None:
+        for messages in self._messages.values():
+            for message in messages:
+                if message.id == message_id:
+                    return message
+        return None
+
     def list_for_user(self, user_id: UUID, limit: int) -> list[Conversation]:
         mine = [c for c in self._conversations.values() if c.owner_user_id == user_id]
         return sorted(mine, key=lambda c: c.created_at, reverse=True)[:limit]

@@ -21,6 +21,7 @@ from support_assistant.adapters.memory.accounts import (
 )
 from support_assistant.adapters.memory.chunkstore import InMemoryChunkStore
 from support_assistant.adapters.memory.crm import InMemoryAuditLog, InMemoryCRM
+from support_assistant.adapters.memory.handoffs import InMemoryHandoffRepository
 from support_assistant.adapters.persistence.accounts import (
     PgConversationRepository,
     PgSessionStore,
@@ -28,15 +29,19 @@ from support_assistant.adapters.persistence.accounts import (
 )
 from support_assistant.adapters.persistence.crm import PgAuditLog, PgMockCRM
 from support_assistant.adapters.persistence.database import create_db_engine, database_ready
+from support_assistant.adapters.persistence.handoffs import PgHandoffRepository
 from support_assistant.adapters.security.passwords import Argon2PasswordHasher
 from support_assistant.adapters.security.ratelimit import InMemoryRateLimiter
 from support_assistant.adapters.vectorstore.pgvector import PgVectorChunkStore
 from support_assistant.agent.account_tools import account_tools
-from support_assistant.agent.chat import ChatService
+from support_assistant.agent.chat import ChatService, ChatSettings
+from support_assistant.agent.escalation_tool import EscalateToHumanTool
 from support_assistant.agent.orchestrator import AgentSettings, Orchestrator
 from support_assistant.agent.prompt_library import load_prompt
 from support_assistant.agent.tools import SearchDocsTool, ToolRegistry
 from support_assistant.application.auth import AuthService, AuthSettings
+from support_assistant.application.escalation import EscalationService, SupportSchedule
+from support_assistant.application.handoff_desk import HandoffDesk
 from support_assistant.application.ingestion import (
     IngestDocument,
     IngestionSettings,
@@ -51,6 +56,7 @@ from support_assistant.application.ports.accounts import (
 )
 from support_assistant.application.ports.clock import Clock
 from support_assistant.application.ports.crm import AuditLog, CRMClient, MockCRMLoader
+from support_assistant.application.ports.escalation import HandoffRepository
 from support_assistant.application.ports.llm import LLMClient
 from support_assistant.application.ports.retrieval import ChunkStore, Embedder
 from support_assistant.application.rerank import LexicalReranker
@@ -81,6 +87,9 @@ class Container:
     crm_loader: MockCRMLoader
     audit: AuditLog
     auth: AuthService
+    handoffs: HandoffRepository
+    escalation: EscalationService
+    desk: HandoffDesk
     chat: ChatService
     engine: Engine | None = None
     readiness_checks: dict[str, ReadinessCheck] = field(default_factory=dict)
@@ -115,6 +124,7 @@ def build_container(settings: Settings | None = None) -> Container:
     crm: CRMClient
     crm_loader: MockCRMLoader
     audit: AuditLog
+    handoffs: HandoffRepository
     if settings.storage_backend == "postgres":
         engine = create_db_engine(settings.database_url)
         chunk_store = PgVectorChunkStore(engine)
@@ -122,6 +132,7 @@ def build_container(settings: Settings | None = None) -> Container:
         conversations = PgConversationRepository(engine)
         pg_crm = PgMockCRM(engine)
         crm, crm_loader, audit = pg_crm, pg_crm, PgAuditLog(engine)
+        handoffs = PgHandoffRepository(engine)
         readiness["database"] = lambda: database_ready(engine)
     else:
         chunk_store = InMemoryChunkStore()
@@ -129,6 +140,7 @@ def build_container(settings: Settings | None = None) -> Container:
         conversations = InMemoryConversationRepository()
         memory_crm = InMemoryCRM()
         crm, crm_loader, audit = memory_crm, memory_crm, InMemoryAuditLog()
+        handoffs = InMemoryHandoffRepository()
 
     retrieval = RetrievalService(
         chunk_store,
@@ -149,7 +161,23 @@ def build_container(settings: Settings | None = None) -> Container:
         clock,
         IngestionSettings(max_bytes=settings.max_upload_mb * 1024 * 1024),
     )
-    tools = ToolRegistry([SearchDocsTool(retrieval), *account_tools(crm, audit, clock)])
+    limiter = InMemoryRateLimiter(clock)
+    escalation = EscalationService(
+        handoffs,
+        conversations,
+        limiter,
+        clock,
+        SupportSchedule(
+            settings.support_timezone, settings.support_open_hour, settings.support_close_hour
+        ),
+    )
+    tools = ToolRegistry(
+        [
+            SearchDocsTool(retrieval),
+            *account_tools(crm, audit, clock),
+            EscalateToHumanTool(escalation),
+        ]
+    )
     orchestrator = Orchestrator(
         llm,
         tools,
@@ -161,7 +189,6 @@ def build_container(settings: Settings | None = None) -> Container:
             company_name=settings.company_name,
         ),
     )
-    limiter = InMemoryRateLimiter(clock)
     hasher: PasswordHasher = Argon2PasswordHasher()
     auth = AuthService(
         users,
@@ -176,7 +203,14 @@ def build_container(settings: Settings | None = None) -> Container:
             session_lifetime=timedelta(hours=settings.session_lifetime_hours),
         ),
     )
-    chat = ChatService(conversations, orchestrator, clock)
+    desk = HandoffDesk(handoffs, conversations, audit, clock)
+    chat = ChatService(
+        conversations,
+        orchestrator,
+        escalation,
+        clock,
+        ChatSettings(refund_threshold_cents=settings.large_refund_threshold_usd * 100),
+    )
     return Container(
         settings=settings,
         clock=clock,
@@ -197,6 +231,9 @@ def build_container(settings: Settings | None = None) -> Container:
         crm_loader=crm_loader,
         audit=audit,
         auth=auth,
+        handoffs=handoffs,
+        escalation=escalation,
+        desk=desk,
         chat=chat,
         engine=engine,
         readiness_checks=readiness,

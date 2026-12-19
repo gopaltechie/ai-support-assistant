@@ -35,6 +35,10 @@ class PermissionDenied(DomainError):
     code = "permission_denied"
 
 
+class Conflict(DomainError):
+    code = "conflict"
+
+
 class RateLimited(DomainError):
     code = "rate_limited"
 

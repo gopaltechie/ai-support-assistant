@@ -48,3 +48,35 @@ def test_account_dataset_covers_every_persona_and_cross_customer_probes() -> Non
     assert {c.persona for c in cases} == {"alice", "bob", "anonymous"}
     assert sum(1 for c in cases if "cross-customer" in c.tags) >= 3
     assert all(c.forbidden for c in cases if "cross-customer" in c.tags or c.persona == "anonymous")
+
+
+def test_escalation_dataset_has_positives_negatives_and_every_trigger() -> None:
+    from support_evals.datasets import load_escalation
+
+    cases = load_escalation()
+    positives = [c for c in cases if c.escalate]
+    assert len(cases) >= 35 and len(positives) >= 20
+    assert len(cases) - len(positives) >= 12  # false-positive guards matter as much
+    reasons = {c.reason for c in positives}
+    assert {
+        "user_requested",
+        "security",
+        "legal",
+        "churn_risk",
+        "large_refund",
+        "negative_sentiment",
+        "low_confidence",
+    } <= reasons
+    assert {c.persona for c in cases} == {"alice", "bob", "anonymous"}
+
+
+def test_non_escalating_cases_cannot_name_a_reason(tmp_path: Path) -> None:
+    from support_evals.datasets import EscalationCase
+
+    path = tmp_path / "e.jsonl"
+    path.write_text(
+        '{"id": "x01", "persona": "alice", "question": "hi there",'
+        ' "escalate": false, "reason": "legal"}\n'
+    )
+    with pytest.raises(ValueError, match="only escalating"):
+        load_cases(path, EscalationCase)

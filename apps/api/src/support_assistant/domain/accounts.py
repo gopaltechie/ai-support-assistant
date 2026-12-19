@@ -68,3 +68,5 @@ class StoredMessage:
     content: str
     created_at: datetime
     citations: tuple[dict[str, Any], ...] = field(default=())
+    # Outcome flags for assistant messages: tools used, abstained, failed, handoff_id.
+    meta: dict[str, Any] = field(default_factory=dict)

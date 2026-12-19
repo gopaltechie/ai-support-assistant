@@ -14,7 +14,7 @@ An assistant that answers customer questions from company documents (RAG) and, a
 ## Architecture in one minute
 
 A modular monolith with ports and adapters; the core never imports a framework or vendor SDK, and CI enforces that. Details: [docs/architecture.md](docs/architecture.md) and the [decision records](docs/adr/).
-Evaluation method, metrics and gates: [docs/evaluation.md](docs/evaluation.md). Security model: [docs/security.md](docs/security.md).
+Evaluation method, metrics and gates: [docs/evaluation.md](docs/evaluation.md). Security model: [docs/security.md](docs/security.md). Escalation and the agent desk: [docs/escalation.md](docs/escalation.md).
 
 ```
 apps/api         FastAPI service (domain, application, agent, adapters, entrypoints)

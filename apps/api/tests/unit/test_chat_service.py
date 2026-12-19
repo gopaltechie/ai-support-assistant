@@ -3,10 +3,13 @@ from __future__ import annotations
 import pytest
 
 from support_assistant.adapters.memory.accounts import InMemoryConversationRepository
+from support_assistant.adapters.memory.handoffs import InMemoryHandoffRepository
+from support_assistant.adapters.security.ratelimit import InMemoryRateLimiter
 from support_assistant.agent.chat import ChatService, ChatSettings, ConversationStarted
 from support_assistant.agent.orchestrator import FinalEvent, Orchestrator
 from support_assistant.agent.prompt_library import load_prompt
 from support_assistant.agent.tools import SearchDocsTool, ToolRegistry
+from support_assistant.application.escalation import EscalationService
 from support_assistant.domain.accounts import Principal, Role
 from support_assistant.domain.errors import NotFound, ValidationFailed
 from support_assistant.domain.identity import mint_verified_customer
@@ -25,7 +28,11 @@ def principal(name: str) -> Principal:
 def build(sample_store, llm: ScriptedLLM, settings: ChatSettings | None = None) -> ChatService:
     tools = ToolRegistry([SearchDocsTool(service(sample_store))])
     orchestrator = Orchestrator(llm, tools, load_prompt("system"))
-    return ChatService(InMemoryConversationRepository(), orchestrator, FakeClock(), settings)
+    clock, conversations = FakeClock(), InMemoryConversationRepository()
+    escalation = EscalationService(
+        InMemoryHandoffRepository(), conversations, InMemoryRateLimiter(clock), clock
+    )
+    return ChatService(conversations, orchestrator, escalation, clock, settings)
 
 
 def run(chat: ChatService, who: Principal | None, cid, text: str) -> tuple[object, str]:

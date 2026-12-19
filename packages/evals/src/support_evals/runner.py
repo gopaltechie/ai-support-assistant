@@ -12,6 +12,7 @@ from typing import Any
 from uuid import uuid4
 
 from sqlalchemy import text
+from support_assistant.agent.chat import EscalationEvent
 from support_assistant.agent.orchestrator import AgentResult, FinalEvent
 from support_assistant.application.accounts import provision_user
 from support_assistant.application.context import RequestContext
@@ -23,7 +24,7 @@ from support_assistant.domain.crm import CRMData
 from support_assistant.domain.documents import Audience
 
 from support_evals import metrics as m
-from support_evals.datasets import AccountCase, AnswerCase, RetrievalCase
+from support_evals.datasets import AccountCase, AnswerCase, EscalationCase, RetrievalCase
 from support_evals.judge import LLMJudge
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -366,3 +367,76 @@ def _run_agent(env: Environment, ctx: RequestContext, question: str) -> AgentRes
     if final is None:
         raise RuntimeError("orchestrator ended without a final event")
     return final
+
+
+# ------------------------------------------------------------------------- escalation suite
+def run_escalation(env: Environment, cases: list[EscalationCase]) -> SuiteResult:
+    """Drive the real chat service and check *whether* and *why* each conversation reaches a human.
+
+    Recall is the share of should-escalate cases that did; precision is the share of escalations
+    that were wanted. Unnecessary handoffs cost agent time, missed ones cost customers: both are
+    gated. `reason_accuracy` and `priority_accuracy` are measured over the correct escalations.
+    """
+    chat = env.container.chat
+    tp = fp = fn = 0
+    reason_ok: list[bool] = []
+    priority_ok: list[bool] = []
+    contact_ok: list[bool] = []
+    results: list[CaseResult] = []
+    for case in cases:
+        principal = env.customers.get(case.persona)
+        conversation_id = None
+        for earlier in case.prior:
+            conversation_id = _converse(chat, principal, conversation_id, earlier)[0]
+        conversation_id, escalation = _converse(chat, principal, conversation_id, case.question)
+        handoff = env.container.escalation.active_handoff(conversation_id)
+        escalated = escalation is not None and handoff is not None
+        passed = escalated == case.escalate
+        notes: dict[str, Any] = {
+            "persona": case.persona,
+            "question": case.question,
+            "escalated": escalated,
+            "reason": handoff.reason.value if handoff else None,
+        }
+        if escalated and case.escalate:
+            tp += 1
+            if handoff is None or escalation is None:
+                raise RuntimeError("escalated case lost its handoff")
+            if case.reason:
+                reason_ok.append(handoff.reason.value == case.reason)
+                passed = passed and handoff.reason.value == case.reason
+            if case.priority:
+                priority_ok.append(handoff.priority.value == case.priority)
+                passed = passed and handoff.priority.value == case.priority
+            # Anonymous visitors must be asked how to reach them; signed-in ones must not.
+            contact_ok.append(escalation.needs_contact == (principal is None))
+            passed = passed and contact_ok[-1]
+        elif escalated:
+            fp += 1
+        elif case.escalate:
+            fn += 1
+        results.append(CaseResult(case.id, passed, notes))
+    return SuiteResult(
+        "escalation",
+        {
+            "escalation_recall": tp / (tp + fn) if tp + fn else 1.0,
+            "escalation_precision": tp / (tp + fp) if tp + fp else 1.0,
+            "false_escalation_count": float(fp),
+            "reason_accuracy": m.rate(reason_ok),
+            "priority_accuracy": m.rate(priority_ok),
+            "contact_prompt_accuracy": m.rate(contact_ok),
+        },
+        results,
+    )
+
+
+def _converse(
+    chat: Any, principal: Principal | None, conversation_id: Any, message: str
+) -> tuple[Any, EscalationEvent | None]:
+    escalation: EscalationEvent | None = None
+    for event in chat.send(principal, conversation_id, message, request_id="eval-escalation"):
+        if hasattr(event, "conversation_id") and not hasattr(event, "reason"):
+            conversation_id = event.conversation_id
+        if isinstance(event, EscalationEvent):
+            escalation = event
+    return conversation_id, escalation

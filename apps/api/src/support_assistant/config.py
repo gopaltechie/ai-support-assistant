@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     lockout_minutes: int = Field(default=15, ge=1, le=1440)
     chat_rate_limit_per_minute: int = Field(default=20, ge=1, le=600)
 
+    # Escalation
+    large_refund_threshold_usd: int = Field(default=200, ge=1)
+    support_timezone: str = "America/New_York"
+    support_open_hour: int = Field(default=8, ge=0, le=23)
+    support_close_hour: int = Field(default=20, ge=1, le=24)
+
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"

@@ -17,7 +17,13 @@ THRESHOLDS_PATH = PACKAGE_ROOT / "thresholds.json"
 BASELINE_DIR = PACKAGE_ROOT / "baselines"
 
 # Metrics where lower is better.
-LOWER_IS_BETTER = {"leak_count", "failure_rate", "latency_p50_ms", "latency_p95_ms"}
+LOWER_IS_BETTER = {
+    "leak_count",
+    "false_escalation_count",
+    "failure_rate",
+    "latency_p50_ms",
+    "latency_p95_ms",
+}
 # Latency and token metrics vary run to run and are never regression-gated against a baseline.
 NOT_BASELINED = {
     "latency_p50_ms",

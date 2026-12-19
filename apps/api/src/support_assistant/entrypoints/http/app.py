@@ -10,7 +10,7 @@ from support_assistant.container import Container, build_container
 from support_assistant.entrypoints.http.errors import install_error_handlers
 from support_assistant.entrypoints.http.middleware import RequestContextMiddleware
 from support_assistant.entrypoints.http.origin import OriginCheckMiddleware
-from support_assistant.entrypoints.http.routes import admin, auth, chat, health
+from support_assistant.entrypoints.http.routes import admin, agent, auth, chat, handoff, health
 from support_assistant.observability.logging import configure_logging
 
 
@@ -38,6 +38,13 @@ def create_app(container: Container | None = None) -> FastAPI:
     )
     app.add_middleware(RequestContextMiddleware)
     install_error_handlers(app)
-    for router in (health.router, auth.router, chat.router, admin.router):
+    for router in (
+        health.router,
+        auth.router,
+        chat.router,
+        handoff.router,
+        agent.router,
+        admin.router,
+    ):
         app.include_router(router)
     return app

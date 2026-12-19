@@ -63,6 +63,14 @@ or 8 hours absolute, on logout, and immediately when the account is disabled.
 Document upload and deletion require the admin role. File names are reduced to their final path
 component and hidden files are refused. Size is capped while reading, not after.
 
+## Agent desk
+
+The queue, transcripts and feedback endpoints require the `agent` or `admin` role, enforced in
+`HandoffDesk` rather than only in the route. Reading a transcript, claiming and resolving each write
+an audit event naming the agent and the customer. Customers can only escalate, read the status of
+and add contact details to their own conversations; other conversations return `404`. See
+`docs/escalation.md`.
+
 ## Seeding
 
 `support-assistant seed-users` creates development accounts from `data/seed/users.json` and refuses
@@ -75,4 +83,5 @@ to run when `APP_ENV=production`. Those credentials exist for local use only.
   relying on per-IP limits.
 - The CRM is a mock backed by seeded tables. A real integration replaces `CRMClient`; the scoping
   and audit guarantees must be re-proven against it with the same contract and eval suites.
+- Handoff contact emails are unverified free text and are stored unencrypted.
 - Prompt-injection red-team suites and output PII filtering arrive in phase 7.

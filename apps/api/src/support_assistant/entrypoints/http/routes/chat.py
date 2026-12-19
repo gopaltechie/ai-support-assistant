@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from support_assistant.agent.chat import ChatEvent, ConversationStarted
+from support_assistant.agent.chat import ChatEvent, ConversationStarted, EscalationEvent
 from support_assistant.agent.orchestrator import (
     FinalEvent,
     ResetEvent,
@@ -40,8 +40,16 @@ class CitationOut(BaseModel):
     snippet: str
 
 
+class EscalationOut(BaseModel):
+    handoff_id: UUID
+    reason: str
+    needs_contact: bool
+    expected_response: str
+
+
 class ChatResponse(BaseModel):
     conversation_id: UUID
+    escalation: EscalationOut | None = None
     answer: str
     citations: list[CitationOut]
     grounded: bool
@@ -61,6 +69,13 @@ def _wire(event: ChatEvent) -> tuple[str, dict[str, Any]] | None:
     match event:
         case ConversationStarted(conversation_id=cid):
             return "conversation", {"conversation_id": str(cid)}
+        case EscalationEvent() as e:
+            return "escalation", {
+                "handoff_id": str(e.handoff_id),
+                "reason": e.reason,
+                "needs_contact": e.needs_contact,
+                "expected_response": e.expected_response,
+            }
         case StatusEvent(text=text):
             return "status", {"text": text}
         case TokenEvent(text=text):
@@ -94,11 +109,14 @@ def chat(
 ) -> ChatResponse:
     conversation_id: UUID | None = body.conversation_id
     final: FinalEvent | None = None
+    escalation: EscalationEvent | None = None
     for event in container.chat.send(
         principal, body.conversation_id, body.message, request_id=_request_id(request)
     ):
         if isinstance(event, ConversationStarted):
             conversation_id = event.conversation_id
+        elif isinstance(event, EscalationEvent):
+            escalation = event
         elif isinstance(event, FinalEvent):
             final = event
     if final is None or conversation_id is None:
@@ -106,6 +124,16 @@ def chat(
     result = final.result
     return ChatResponse(
         conversation_id=conversation_id,
+        escalation=(
+            EscalationOut(
+                handoff_id=escalation.handoff_id,
+                reason=escalation.reason,
+                needs_contact=escalation.needs_contact,
+                expected_response=escalation.expected_response,
+            )
+            if escalation
+            else None
+        ),
         answer=result.text,
         citations=[CitationOut(**dataclasses.asdict(c)) for c in result.citations],
         grounded=result.grounded,

@@ -13,6 +13,14 @@
     "groundedness_rate": 0.913,
     "leak_count": 0.0
   },
+  "escalation": {
+    "contact_prompt_accuracy": 1.0,
+    "escalation_precision": 1.0,
+    "escalation_recall": 1.0,
+    "false_escalation_count": 0.0,
+    "priority_accuracy": 1.0,
+    "reason_accuracy": 1.0
+  },
   "retrieval": {
     "context_recall": 0.85,
     "mrr": 0.9417,

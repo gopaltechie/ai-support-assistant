@@ -36,6 +36,18 @@ def _user(row: RowMapping) -> UserRecord:
     )
 
 
+def _message(row: RowMapping) -> StoredMessage:
+    return StoredMessage(
+        row["id"],
+        row["conversation_id"],
+        row["role"],
+        row["content"],
+        row["created_at"],
+        tuple(row["citations"]),
+        dict(row["meta"]),
+    )
+
+
 class PgUserRepository:
     def __init__(self, engine: Engine) -> None:
         self._engine = engine
@@ -225,8 +237,10 @@ class PgConversationRepository:
             connection.execute(
                 text(
                     """
-                    INSERT INTO messages (id, conversation_id, role, content, citations, created_at)
-                    VALUES (:id, :cid, :role, :content, CAST(:citations AS jsonb), :created)
+                    INSERT INTO messages (id, conversation_id, role, content, citations, meta,
+                                          created_at)
+                    VALUES (:id, :cid, :role, :content, CAST(:citations AS jsonb),
+                            CAST(:meta AS jsonb), :created)
                     """
                 ),
                 {
@@ -235,6 +249,7 @@ class PgConversationRepository:
                     "role": message.role,
                     "content": message.content,
                     "citations": json.dumps(list(message.citations)),
+                    "meta": json.dumps(message.meta),
                     "created": message.created_at,
                 },
             )
@@ -245,7 +260,7 @@ class PgConversationRepository:
                 connection.execute(
                     text(
                         """
-                        SELECT id, conversation_id, role, content, citations, created_at
+                        SELECT id, conversation_id, role, content, citations, meta, created_at
                         FROM (SELECT * FROM messages WHERE conversation_id = :cid
                               ORDER BY seq DESC LIMIT :limit) latest
                         ORDER BY seq
@@ -256,17 +271,22 @@ class PgConversationRepository:
                 .mappings()
                 .all()
             )
-        return [
-            StoredMessage(
-                r["id"],
-                r["conversation_id"],
-                r["role"],
-                r["content"],
-                r["created_at"],
-                tuple(r["citations"]),
+        return [_message(r) for r in rows]
+
+    def get_message(self, message_id: UUID) -> StoredMessage | None:
+        with self._engine.connect() as connection:
+            row = (
+                connection.execute(
+                    text(
+                        "SELECT id, conversation_id, role, content, citations, meta, created_at "
+                        "FROM messages WHERE id = :id"
+                    ),
+                    {"id": message_id},
+                )
+                .mappings()
+                .first()
             )
-            for r in rows
-        ]
+        return _message(row) if row else None
 
     def count(self, conversation_id: UUID) -> int:
         with self._engine.connect() as connection:

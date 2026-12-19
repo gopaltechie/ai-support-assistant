@@ -3,7 +3,7 @@ UV      := python -m uv
 API     := $(UV) run --directory apps/api
 COMPOSE := docker compose -f infra/docker-compose.yml --env-file .env
 
-.PHONY: help install up down migrate seed ingest ask sample-docs dev test test-integration lint typecheck arch eval eval-gemini eval-sweep check
+.PHONY: web-install web-dev web-check help install up down migrate seed ingest ask sample-docs dev test test-integration lint typecheck arch eval eval-gemini eval-sweep check
 
 help: ## Show available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
@@ -66,5 +66,17 @@ typecheck: ## mypy --strict
 
 arch: ## Enforce architecture (import-linter)
 	$(API) lint-imports
+
+web-install: ## Install web UI dependencies
+	npm ci --prefix apps/web
+
+web-dev: ## Run the chat UI at http://localhost:5173 (needs `make dev` too)
+	npm run dev --prefix apps/web
+
+web-check: ## Web UI: types, lint, tests, production build
+	npm run typecheck --prefix apps/web
+	npm run lint --prefix apps/web
+	npm test --prefix apps/web
+	npm run build --prefix apps/web
 
 check: lint typecheck arch test eval ## Everything CI runs, minus integration

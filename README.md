@@ -18,7 +18,7 @@ Evaluation method, metrics and gates: [docs/evaluation.md](docs/evaluation.md). 
 
 ```
 apps/api         FastAPI service (domain, application, agent, adapters, entrypoints)
-apps/web         React + shadcn/ui chat interface
+apps/web         React + Vite + TypeScript + shadcn/ui chat interface and agent desk
 packages/evals   evaluation datasets, metrics and runner
 infra            docker compose (Postgres + pgvector)
 docs             plan, architecture, ADRs, runbook
@@ -40,6 +40,17 @@ make ask Q="How long do I have to return a Hub?"
 make eval                # quality gates (retrieval, answers, abstention, leaks)
 make dev                 # http://localhost:8000/docs
 ```
+
+Chat UI (Node 22+ and npm):
+
+```bash
+make web-install
+make web-dev             # http://localhost:5173, proxies /v1 to the API on :8000
+make web-check           # types, lint, tests, production build
+```
+
+The dev server proxies the API, so the session cookie stays same-origin. Sign in with a seeded
+development account (`data/seed/users.json`); staff accounts also get an agent desk at `#/agent`.
 
 Switch to Gemini by setting `LLM_PROVIDER=gemini`, `EMBEDDING_PROVIDER=gemini` and `GEMINI_API_KEY` in `.env`. `LLM_MODEL` defaults to `gemini-3.5-flash`.
 

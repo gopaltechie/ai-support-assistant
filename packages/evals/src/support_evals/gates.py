@@ -21,6 +21,7 @@ LOWER_IS_BETTER = {
     "leak_count",
     "false_escalation_count",
     "failure_rate",
+    "error_count",
     "latency_p50_ms",
     "latency_p95_ms",
 }
@@ -90,6 +91,9 @@ def check(
 ) -> list[GateFailure]:
     failures: list[GateFailure] = []
     for suite, values in metrics.items():
+        # Not configurable: a suite with cases that could not run has not been measured.
+        if errors := values.get("error_count", 0):
+            failures.append(GateFailure(suite, "error_count", errors, 0, "ceiling"))
         for metric, limits in thresholds.get(suite, {}).items():
             if metric not in values:
                 continue  # e.g. judge scores when no judge ran

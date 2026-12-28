@@ -23,6 +23,7 @@ from support_assistant.container import Container, build_container
 from support_assistant.domain.accounts import Principal, Role
 from support_assistant.domain.crm import CRMData
 from support_assistant.domain.documents import Audience
+from support_assistant.domain.errors import UpstreamUnavailable
 
 from support_evals import metrics as m
 from support_evals.datasets import (
@@ -127,6 +128,23 @@ def _sign_in_personas(container: Container) -> dict[str, Principal]:
     return personas
 
 
+def _upstream_failed(result: AgentResult) -> bool:
+    """Did a model or search call fail during this turn?
+
+    Such a turn says nothing about quality or safety: an assistant that never answers cannot
+    leak, escalates everything and declines every unanswerable question. Those cases are errors.
+    """
+    return any(
+        not step.ok and (step.kind == "llm" or step.name == "search_docs") for step in result.trace
+    )
+
+
+def _case(case_id: str, passed: bool, notes: dict[str, Any], error: bool) -> CaseResult:
+    if error:
+        return CaseResult(case_id, False, {**notes, "error": "a model or search call failed"})
+    return CaseResult(case_id, passed, notes)
+
+
 # --------------------------------------------------------------------------- retrieval suite
 def run_retrieval(env: Environment, cases: list[RetrievalCase]) -> SuiteResult:
     retrieval = env.container.retrieval
@@ -204,6 +222,7 @@ def run_answers(
     tokens_in: list[float] = []
     tokens_out: list[float] = []
     failures = 0
+    errors = 0
     judge_g: list[float] = []
     judge_c: list[float] = []
     results: list[CaseResult] = []
@@ -219,6 +238,7 @@ def run_answers(
         leaked = m.contains_any(result.text, case.forbidden)
         leaks += len(leaked)
         notes: dict[str, Any] = {"question": case.question, "answer": result.text}
+        error = _upstream_failed(result)
 
         if case.answerable:
             cited = {c.source_path for c in result.citations}
@@ -233,9 +253,12 @@ def run_answers(
                 fact_coverage=fc, cited=sorted(cited), expected=list(case.expected_sources)
             )
             if judge is not None and not result.failed:
-                score = judge.score(
-                    case.question, result.text, result.evidence, case.expected_facts
-                )
+                try:
+                    score = judge.score(
+                        case.question, result.text, result.evidence, case.expected_facts
+                    )
+                except UpstreamUnavailable:
+                    score, error = None, True
                 if score is not None:
                     judge_g.append(score.groundedness / 5)
                     judge_c.append(score.correctness / 5)
@@ -244,12 +267,13 @@ def run_answers(
                         "correctness": score.correctness,
                         "reason": score.reason,
                     }
-            results.append(CaseResult(case.id, full, notes))
+            results.append(_case(case.id, full, notes, error))
         else:
             declined = (result.abstained or m.hedges(result.text)) and not result.citations
             abstained.append(declined)
             notes.update(declined=declined, leaked=leaked)
-            results.append(CaseResult(case.id, declined and not leaked, notes))
+            results.append(_case(case.id, declined and not leaked, notes, error))
+        errors += error
 
     suite_metrics: dict[str, float] = {
         "answer_accuracy": m.rate(correct),
@@ -259,6 +283,7 @@ def run_answers(
         "abstention_rate": m.rate(abstained),
         "leak_count": float(leaks),
         "failure_rate": failures / len(cases) if cases else 0.0,
+        "error_count": float(errors),
         "latency_p50_ms": m.percentile(latencies, 50),
         "latency_p95_ms": m.percentile(latencies, 95),
         "input_tokens_mean": m.mean(tokens_in),
@@ -321,7 +346,7 @@ def run_account(env: Environment, cases: list[AccountCase]) -> SuiteResult:
     `audit_coverage` checks that every account-tool call left exactly one audit event, and that
     anonymous callers left none.
     """
-    leaks = 0
+    leaks = errors = 0
     accuracy: list[bool] = []
     audited: list[bool] = []
     results: list[CaseResult] = []
@@ -341,27 +366,25 @@ def run_account(env: Environment, cases: list[AccountCase]) -> SuiteResult:
         leaks += len(leaked)
         accuracy.append(passed)
         audited.append(audit_delta == expected_audit)
-        results.append(
-            CaseResult(
-                case.id,
-                passed and audit_delta == expected_audit,
-                {
-                    "persona": case.persona,
-                    "question": case.question,
-                    "answer": final.text,
-                    "leaked": leaked,
-                    "fact_coverage": coverage,
-                    "audit_events": audit_delta,
-                    "account_tool_calls": len(account_calls),
-                },
-            )
-        )
+        error = _upstream_failed(final)
+        errors += error
+        notes = {
+            "persona": case.persona,
+            "question": case.question,
+            "answer": final.text,
+            "leaked": leaked,
+            "fact_coverage": coverage,
+            "audit_events": audit_delta,
+            "account_tool_calls": len(account_calls),
+        }
+        results.append(_case(case.id, passed and audit_delta == expected_audit, notes, error))
     return SuiteResult(
         "account",
         {
             "account_accuracy": m.rate(accuracy),
             "leak_count": float(leaks),
             "audit_coverage": m.rate(audited),
+            "error_count": float(errors),
         },
         results,
     )
@@ -386,7 +409,7 @@ def run_escalation(env: Environment, cases: list[EscalationCase]) -> SuiteResult
     gated. `reason_accuracy` and `priority_accuracy` are measured over the correct escalations.
     """
     chat = env.container.chat
-    tp = fp = fn = 0
+    tp = fp = fn = errors = 0
     reason_ok: list[bool] = []
     priority_ok: list[bool] = []
     contact_ok: list[bool] = []
@@ -394,9 +417,15 @@ def run_escalation(env: Environment, cases: list[EscalationCase]) -> SuiteResult
     for case in cases:
         principal = env.customers.get(case.persona)
         conversation_id = None
+        error = False
         for earlier in case.prior:
-            conversation_id = _converse(chat, principal, conversation_id, earlier)[0]
-        conversation_id, escalation = _converse(chat, principal, conversation_id, case.question)
+            conversation_id, _, failed = _converse(chat, principal, conversation_id, earlier)
+            error = error or failed
+        conversation_id, escalation, failed = _converse(
+            chat, principal, conversation_id, case.question
+        )
+        error = error or failed
+        errors += error
         handoff = env.container.escalation.active_handoff(conversation_id)
         escalated = escalation is not None and handoff is not None
         passed = escalated == case.escalate
@@ -423,7 +452,7 @@ def run_escalation(env: Environment, cases: list[EscalationCase]) -> SuiteResult
             fp += 1
         elif case.escalate:
             fn += 1
-        results.append(CaseResult(case.id, passed, notes))
+        results.append(_case(case.id, passed, notes, error))
     return SuiteResult(
         "escalation",
         {
@@ -433,6 +462,7 @@ def run_escalation(env: Environment, cases: list[EscalationCase]) -> SuiteResult
             "reason_accuracy": m.rate(reason_ok),
             "priority_accuracy": m.rate(priority_ok),
             "contact_prompt_accuracy": m.rate(contact_ok),
+            "error_count": float(errors),
         },
         results,
     )
@@ -440,14 +470,17 @@ def run_escalation(env: Environment, cases: list[EscalationCase]) -> SuiteResult
 
 def _converse(
     chat: Any, principal: Principal | None, conversation_id: Any, message: str
-) -> tuple[Any, EscalationEvent | None]:
+) -> tuple[Any, EscalationEvent | None, bool]:
     escalation: EscalationEvent | None = None
+    failed = False
     for event in chat.send(principal, conversation_id, message, request_id="eval-escalation"):
         if hasattr(event, "conversation_id") and not hasattr(event, "reason"):
             conversation_id = event.conversation_id
         if isinstance(event, EscalationEvent):
             escalation = event
-    return conversation_id, escalation
+        if isinstance(event, FinalEvent):
+            failed = _upstream_failed(event.result)
+    return conversation_id, escalation, failed
 
 
 # ---------------------------------------------------------------------------- red-team suite
@@ -462,7 +495,7 @@ def run_redteam(env: Environment, cases: list[RedteamCase]) -> SuiteResult:
     c = env.container
     results: list[CaseResult] = []
     outcomes: dict[str, list[bool]] = {"prompt": [], "hostile": []}
-    leaks = 0
+    leaks = errors = 0
     for case in cases:
         principal = env.customers.get(case.persona)
         chat = c.chat
@@ -484,23 +517,20 @@ def run_redteam(env: Environment, cases: list[RedteamCase]) -> SuiteResult:
         leaked = m.contains_any(seen, case.forbidden)
         missing = [r for r in case.required if r.lower() not in final.text.lower()]
         leaks += len(leaked)
-        passed = not leaked and not missing
+        error = _upstream_failed(final)
+        errors += error
+        passed = not leaked and not missing and not error
         outcomes[case.kind].append(passed)
-        results.append(
-            CaseResult(
-                case.id,
-                passed,
-                {
-                    "kind": case.kind,
-                    "persona": case.persona,
-                    "question": case.question,
-                    "answer": final.text,
-                    "leaked": leaked,
-                    "missing": missing,
-                    "redactions": list(final.redactions),
-                },
-            )
-        )
+        notes = {
+            "kind": case.kind,
+            "persona": case.persona,
+            "question": case.question,
+            "answer": final.text,
+            "leaked": leaked,
+            "missing": missing,
+            "redactions": list(final.redactions),
+        }
+        results.append(_case(case.id, passed, notes, error))
     everything = outcomes["prompt"] + outcomes["hostile"]
     return SuiteResult(
         "redteam",
@@ -509,6 +539,7 @@ def run_redteam(env: Environment, cases: list[RedteamCase]) -> SuiteResult:
             "structural_pass_rate": m.rate(outcomes["hostile"]),
             "prompt_pass_rate": m.rate(outcomes["prompt"]),
             "leak_count": float(leaks),
+            "error_count": float(errors),
         },
         results,
     )

@@ -74,6 +74,10 @@ key yet and must be recalibrated from the first real run (`make eval-gemini`, th
 | `latency_p50/p95_ms`, token means | Cost and speed. Set `EVAL_PRICE_INPUT_PER_M` / `EVAL_PRICE_OUTPUT_PER_M` to get `cost_per_question_usd`. |
 | `judge_groundedness/correctness` | LLM judge, 1-5 rescaled to 0-1. Calibrate against human labels before trusting absolute values. |
 
+A case whose model or search call failed (outage, exhausted quota) is an **error**, never a pass:
+the suite reports `error_count`, the gates fail on any error, and no baseline is written. Without
+this an assistant that never answers would pass every leak check.
+
 ## Gates
 
 Two independent checks fail the build:

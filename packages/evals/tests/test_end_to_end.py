@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import pytest
+from support_assistant.domain.errors import UpstreamUnavailable
 
+from support_evals import gates
 from support_evals.datasets import (
     AccountCase,
     AnswerCase,
     load_account,
     load_answers,
+    load_escalation,
+    load_redteam,
     load_retrieval,
 )
 from support_evals.runner import (
@@ -16,6 +20,8 @@ from support_evals.runner import (
     build_environment,
     run_account,
     run_answers,
+    run_escalation,
+    run_redteam,
     run_retrieval,
     sweep_thresholds,
 )
@@ -102,3 +108,32 @@ def test_anonymous_account_questions_touch_no_customer_data(env: Environment) ->
     cases = [c for c in load_account() if c.persona == "anonymous"]
     suite = run_account(env, cases)
     assert all(c.notes["audit_events"] == 0 for c in suite.cases)
+
+
+class _DownLLM:
+    def stream(self, request: object) -> object:
+        raise UpstreamUnavailable("quota exhausted")
+
+
+def test_a_model_outage_is_reported_as_errors_not_passes() -> None:
+    # Regression: with every model call failing, red-team cases used to pass (nothing leaked).
+    down = build_environment()
+    down.container.orchestrator._llm = _DownLLM()  # type: ignore[assignment]
+    suites = [
+        run_answers(down, load_answers()[:3]),
+        run_account(down, load_account()[:3]),
+        run_redteam(down, [c for c in load_redteam() if c.kind == "prompt"][:3]),
+    ]
+    for suite in suites:
+        assert suite.metrics["error_count"] > 0, suite.name
+        assert not any(c.passed for c in suite.cases if "error" in c.notes), suite.name
+    assert suites[0].metrics["error_count"] == 3
+    failures = gates.check({s.name: s.metrics for s in suites}, {}, None)
+    assert [f.metric for f in failures] == ["error_count"] * 3
+
+    escalation = run_escalation(down, load_escalation())
+    assert escalation.metrics["error_count"] > 0
+
+
+def test_a_healthy_run_has_no_errors(env: Environment) -> None:
+    assert run_redteam(env, load_redteam()).metrics["error_count"] == 0

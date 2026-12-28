@@ -2,8 +2,6 @@
 
 An assistant that answers customer questions from company documents (RAG) and, after sign-in, from the customer's own account records. It cites its sources, declines to guess, and hands off to a human when it cannot help safely.
 
-**Status:** under active development; see [docs/plan.md](docs/plan.md) for the phased plan.
-
 ## What it does
 
 - **Answers from documents** (PDF, Word, Excel, PowerPoint, OpenDocument, RTF, HTML, text, Markdown, CSV) with citations to file and page.

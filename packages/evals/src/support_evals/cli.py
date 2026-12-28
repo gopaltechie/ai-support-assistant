@@ -74,6 +74,7 @@ def _format(value: float, metric: str) -> str:
         return f"{value:8.5f}"
     if metric in {
         "leak_count",
+        "error_count",
         "false_escalation_count",
         "input_tokens_mean",
         "output_tokens_mean",
@@ -85,6 +86,8 @@ def _format(value: float, metric: str) -> str:
 def _print_suite(suite: SuiteResult, verbose: bool) -> None:
     passed = sum(1 for c in suite.cases if c.passed)
     print(f"\n{suite.name}: {passed}/{len(suite.cases)} cases pass")
+    if errors := int(suite.metrics.get("error_count", 0)):
+        print(f"  INVALID: {errors} cases errored; the scores below are not a measurement")
     for metric, value in suite.metrics.items():
         print(f"  {metric:<24}{_format(value, metric)}")
     if verbose:
@@ -120,6 +123,9 @@ def _cmd_run(args: argparse.Namespace) -> int:
         _write_report(args.report, args, env, results)
 
     if args.update_baseline:
+        if any(values.get("error_count") for values in metrics.values()):
+            print("\nbaseline NOT written: some cases errored", file=sys.stderr)
+            return 1
         path = gates.save_baseline(args.profile, args.store, metrics)
         print(f"\nbaseline written to {path}")
         return 0

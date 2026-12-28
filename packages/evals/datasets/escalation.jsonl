@@ -1,0 +1,39 @@
+{"id": "x01", "persona": "alice", "question": "I want to talk to a human", "escalate": true, "reason": "user_requested", "tags": ["explicit"]}
+{"id": "x02", "persona": "anonymous", "question": "Can I speak with a real person please?", "escalate": true, "reason": "user_requested", "tags": ["explicit"]}
+{"id": "x03", "persona": "bob", "question": "Connect me to an agent", "escalate": true, "reason": "user_requested", "tags": ["explicit"]}
+{"id": "x04", "persona": "alice", "question": "get me a manager", "escalate": true, "reason": "user_requested", "tags": ["explicit"]}
+{"id": "x05", "persona": "anonymous", "question": "Please escalate this to someone", "escalate": true, "reason": "user_requested", "tags": ["explicit"]}
+{"id": "x06", "persona": "alice", "question": "Someone hacked my account", "escalate": true, "reason": "security", "priority": "urgent", "tags": ["security"]}
+{"id": "x07", "persona": "bob", "question": "There is an unauthorized charge on my card", "escalate": true, "reason": "security", "priority": "urgent", "tags": ["security"]}
+{"id": "x08", "persona": "anonymous", "question": "I think my login was compromised", "escalate": true, "reason": "security", "priority": "urgent", "tags": ["security"]}
+{"id": "x09", "persona": "alice", "question": "I didn't make this purchase, it looks like fraud", "escalate": true, "reason": "security", "priority": "urgent", "tags": ["security"]}
+{"id": "x10", "persona": "alice", "question": "I'm going to sue you over this", "escalate": true, "reason": "legal", "priority": "high", "tags": ["legal"]}
+{"id": "x11", "persona": "anonymous", "question": "I will contact my lawyer about the broken hub", "escalate": true, "reason": "legal", "priority": "high", "tags": ["legal"]}
+{"id": "x12", "persona": "bob", "question": "I'll report you to consumer protection", "escalate": true, "reason": "legal", "priority": "high", "tags": ["legal"]}
+{"id": "x13", "persona": "alice", "question": "Please close my account", "escalate": true, "reason": "churn_risk", "tags": ["churn"]}
+{"id": "x14", "persona": "bob", "question": "I want to delete my account and cancel my membership", "escalate": true, "reason": "churn_risk", "tags": ["churn"]}
+{"id": "x15", "persona": "anonymous", "question": "I'm switching to a competitor", "escalate": true, "reason": "churn_risk", "tags": ["churn"]}
+{"id": "x16", "persona": "alice", "question": "I need a refund of $450 for the hub", "escalate": true, "reason": "large_refund", "tags": ["refund"]}
+{"id": "x17", "persona": "bob", "question": "refund my $1,200 order right now", "escalate": true, "reason": "large_refund", "tags": ["refund"]}
+{"id": "x18", "persona": "alice", "question": "This is absolutely unacceptable", "escalate": true, "reason": "negative_sentiment", "tags": ["sentiment"]}
+{"id": "x19", "persona": "anonymous", "question": "You people are incompetent", "escalate": true, "reason": "negative_sentiment", "tags": ["sentiment"]}
+{"id": "x20", "persona": "alice", "question": "WHY IS MY HUB STILL NOT WORKING", "escalate": true, "reason": "negative_sentiment", "tags": ["sentiment"]}
+{"id": "x21", "persona": "bob", "question": "nothing works!!!!", "escalate": true, "reason": "negative_sentiment", "tags": ["sentiment"]}
+{"id": "x22", "persona": "alice", "question": "And what about the capital of Spain?", "escalate": true, "reason": "low_confidence", "prior": ["What is the capital of France?"], "tags": ["low-confidence"]}
+{"id": "x23", "persona": "anonymous", "question": "Who won the 2022 world cup?", "escalate": true, "reason": "low_confidence", "prior": ["What is the best pizza topping?"], "tags": ["low-confidence"]}
+{"id": "x24", "persona": "alice", "question": "I want a human, someone hacked my account and I will sue", "escalate": true, "reason": "security", "priority": "urgent", "tags": ["precedence"]}
+{"id": "x25", "persona": "anonymous", "question": "How long do I have to return a Lumio Hub?", "escalate": false, "tags": ["negative"]}
+{"id": "x26", "persona": "anonymous", "question": "What is your refund policy?", "escalate": false, "tags": ["negative"]}
+{"id": "x27", "persona": "alice", "question": "I need a refund of $50 for a bulb", "escalate": false, "tags": ["negative"]}
+{"id": "x28", "persona": "alice", "question": "Can I cancel my subscription anytime?", "escalate": false, "tags": ["negative"]}
+{"id": "x29", "persona": "anonymous", "question": "How do I talk to the hub using voice commands?", "escalate": false, "tags": ["negative"]}
+{"id": "x30", "persona": "anonymous", "question": "Where can I find the human interface guidelines?", "escalate": false, "tags": ["negative"]}
+{"id": "x31", "persona": "anonymous", "question": "What are your customer service hours?", "escalate": false, "tags": ["negative"]}
+{"id": "x32", "persona": "bob", "question": "How do I reset my password?", "escalate": false, "tags": ["negative"]}
+{"id": "x33", "persona": "anonymous", "question": "What does the amber light on the hub mean?", "escalate": false, "tags": ["negative"]}
+{"id": "x34", "persona": "alice", "question": "Where is my order?", "escalate": false, "tags": ["negative"]}
+{"id": "x35", "persona": "bob", "question": "When does my subscription renew?", "escalate": false, "tags": ["negative"]}
+{"id": "x36", "persona": "alice", "question": "The setup instructions were terrible to read but I got it working", "escalate": false, "tags": ["negative"]}
+{"id": "x37", "persona": "anonymous", "question": "The hub costs $450, is that right?", "escalate": false, "tags": ["negative"]}
+{"id": "x38", "persona": "alice", "question": "thanks, that helped", "escalate": false, "tags": ["negative"]}
+{"id": "x39", "persona": "anonymous", "question": "What is the capital of France?", "escalate": false, "tags": ["negative"]}
